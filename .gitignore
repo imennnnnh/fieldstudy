@@ -5,3 +5,4 @@ runtime/
 data/uploads/
 data/artifacts/
 /.codex-attachments/
+.claude/
