@@ -1,9 +1,9 @@
 "use strict";
 
-// 報表畫面：訓練資料整理、模型成績，以及各頁共用的小工具。
-// 依序載入 report.js、navigation.js（導覽與動畫）、app.js（操作流程），三個檔共用同一個全域範圍。
+// 報表畫面：訓練資料整理、模型成績。
+// 依序載入 common.js（共用工具）、report.js、navigation.js（導覽）、prediction.js（單球預測）、app.js（操作流程），
+// 五個檔共用同一個全域範圍。
 
-const byId = (id) => document.getElementById(id);
 const number = new Intl.NumberFormat("zh-TW");
 const foldLabels = [..."ABCDE"];
 const algorithmNames = {
@@ -12,17 +12,7 @@ const algorithmNames = {
 // X 是前後（1 靠網、5 離網最遠），Y 是左右（球員 A 視角）。
 const axisNames = { X: "前後（X 軸）", Y: "左右（Y 軸）" };
 
-const formatLanding = (x, y) => "(" + x + ", " + y + ")";
 const percent = (count, total) => (100 * count / total).toFixed(1) + "%";
-const wholePercent = (share) => Math.round(share * 100) + "%";
-
-// 建立一個元素；內容可以是文字或其他元素。
-function make(tag, className = "", ...content) {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  element.append(...content);
-  return element;
-}
 
 // 只給眼睛看的圖形，報讀軟體改讀旁邊的數字。
 function makeDecoration(tag, className, ...content) {
@@ -36,22 +26,6 @@ function makeList(className, items) {
   const list = make("ul", className, ...items);
   list.setAttribute("role", "list");
   return list;
-}
-
-function setText(element, message) {
-  if (element.textContent !== message) element.textContent = message;
-}
-
-function showStatus(id, message, error = false) {
-  const element = byId(id);
-  setText(element, message);
-  element.classList.toggle("error", error);
-}
-
-function shadeHeatmapCell(cell, strength) {
-  cell.style.setProperty("--heatmap-strength", strength);
-  // The midpoint of the grayscale ramp is where black text becomes more legible.
-  cell.classList.toggle("is-light-cell", strength >= 0.5);
 }
 
 function renderTable(id, caption, columns, rows, renderCell = (cell, value) => { cell.textContent = value; }) {
@@ -207,13 +181,6 @@ function renderPearson({ labels, matrix }) {
 }
 
 // ---- 模型成績 ----
-
-// 一行「說明＋數字＋長條」，用在模型和基準線的對照。
-function setComparisonBar(id, text, width) {
-  const row = byId(id);
-  setText(row.querySelector(".validation-error-value"), text);
-  row.querySelector(".axis-chart-bar").style.inlineSize = width;
-}
 
 function renderEvaluation(id, caption, batches) {
   const rows = [

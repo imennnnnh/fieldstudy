@@ -11,15 +11,18 @@ from uuid import uuid4
 
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
-from starlette.datastructures import UploadFile
+from starlette.datastructures import Headers, UploadFile
 from starlette.exceptions import HTTPException
-from starlette.responses import FileResponse, JSONResponse
+from starlette.middleware import Middleware
+from starlette.responses import FileResponse, HTMLResponse, JSONResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 from .evaluation import cell_probabilities, hit_rates
 from .excel_loader import PARAMETERS, DataError, parse_integer, read_excel
 from .models import predict_axis, valid_probability
+from .site_page import SITE_DATA, public_page
+from .site_table import STEPS, build_site_table
 from .storage import (
     HONEST_SEEN_EVALUATION_VERSION, clear_training_files, load_latest, load_training_files, publish, read_json,
     stage_training_files, write_json,
@@ -31,6 +34,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FRONTEND = ROOT / "frontend"
 LOGGER = logging.getLogger(__name__)
 ACTIVE_STATUSES = {"uploading", "running"}
+SITE_TABLE_ERROR = "訓練完成，但網站的表沒有更新。請再按一次「用已保存的檔案重新訓練」。"
 TRAINING_FILES_ERROR = "無法載入已保存的訓練檔案，請查看後端終端機訊息。"
 NO_STORE = {"Cache-Control": "no-store"}
 
@@ -54,14 +58,15 @@ def persist_job(state):
         LOGGER.exception("Could not persist training status")
 
 
-def create_app(data_dir=ROOT / "data"):
-    """建立 Starlette 應用程式並設定正式模型的載入流程。"""
+def create_app(data_dir=ROOT / "data", site_data=None):
+    """建立 Starlette 應用程式並設定正式模型的載入流程；有給 site_data 時，訓練完會重算公開網站的表。"""
     @asynccontextmanager
     async def lifespan(application):
         state = application.state
         state.data_dir = Path(data_dir)
         state.artifacts = state.data_dir / "artifacts"
         state.artifacts.mkdir(parents=True, exist_ok=True)
+        state.site_data = site_data
         state.task = None
         state.published = None
         try:
@@ -88,7 +93,8 @@ def create_app(data_dir=ROOT / "data"):
                 LOGGER.exception("Could not load training status")
         if state.job["status"] in ACTIVE_STATUSES:
             if state.published and state.published.run_id == state.job["run_id"]:
-                update_job(state, "completed", "completed", "訓練完成")
+                interrupted = state.job["phase"] == "site_table"
+                update_job(state, "completed", "completed", SITE_TABLE_ERROR if interrupted else "訓練完成")
             else:
                 update_job(state, "failed", state.job["phase"], "訓練因服務重啟而中斷，請重新上傳並啟動。")
         try:
@@ -106,10 +112,34 @@ def create_app(data_dir=ROOT / "data"):
             Route("/api/reports/latest", latest_report),
             Route("/api/predict", predict_landing, methods=["POST"]),
             Mount("/static", app=StaticFiles(directory=FRONTEND), name="static"),
+            # 公開網站的預覽，內容和放上 GitHub Pages 的一樣。
+            Route("/site/", site_preview),
+            Mount("/site/static", app=StaticFiles(directory=FRONTEND)),
+            Mount("/site/data", app=StaticFiles(directory=SITE_DATA, check_dir=False)),
         ],
         lifespan=lifespan,
+        middleware=[Middleware(SameSiteWrites)],
         exception_handlers={HTTPException: http_error},
     )
+
+
+class SameSiteWrites:
+    """擋下其他網站發起的寫入：否則瀏覽惡意網頁時，對方可以叫這台電腦上的系統開始訓練。
+
+    瀏覽器會用 Sec-Fetch-Site 標明請求從哪裡發起，網頁自己改不了。
+    """
+
+    def __init__(self, application):
+        self.application = application
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["method"] not in {"GET", "HEAD"}:
+            origin = Headers(scope=scope).get("sec-fetch-site", "same-origin")
+            if origin not in {"same-origin", "none"}:
+                response = JSONResponse({"error": "不接受其他網站送來的請求。"}, status_code=403)
+                await response(scope, receive, send)
+                return
+        await self.application(scope, receive, send)
 
 
 async def http_error(_request, error):
@@ -123,6 +153,11 @@ async def homepage(_request):
     """提供桌球落點預測系統的前端頁面。"""
     # 首頁每次都向伺服器確認，前端更新後瀏覽器才會拿到新的 ?v= 版本號，不會沿用舊的 app.js。
     return FileResponse(FRONTEND / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+async def site_preview(_request):
+    """預覽公開網站的網頁。"""
+    return HTMLResponse(public_page(), headers={"Cache-Control": "no-cache"})
 
 
 def job_payload(state):
@@ -199,8 +234,16 @@ async def start_training(request):
 async def train_in_background(state, run_id, sources, training_files):
     """讀取資料、訓練模型並在成果完整時發布。"""
     loop = asyncio.get_running_loop()
+    # 訓練和算網站的表共用一條進度條，總步數從頭到尾不變。
+    table_steps = STEPS if state.site_data else 0
+    training_steps = 0
 
     def progress(phase, message, **details):
+        nonlocal training_steps
+        if "total" in details:
+            training_steps = details["total"]
+            details["total"] += table_steps
+
         def update():
             update_job(state, "running", phase, message, **details)
         loop.call_soon_threadsafe(update)
@@ -211,6 +254,12 @@ async def train_in_background(state, run_id, sources, training_files):
         models, records, report = train(balls, counts, run_id, progress)
         progress("publishing", "保存模型、逐折驗證紀錄與報表")
         return publish(state.artifacts, run_id, models, records, report, training_files)
+
+    def table_progress(completed):
+        progress(
+            "site_table", "計算每一種參數組合的答案",
+            completed=training_steps + completed, total=training_steps,
+        )
 
     try:
         published = await run_in_threadpool(run)
@@ -225,9 +274,18 @@ async def train_in_background(state, run_id, sources, training_files):
             message = "訓練失敗，請查看後端終端機訊息。"
         update_job(state, "failed", phase, message)
     else:
+        # 新模型先上線，算表的時候就能用它預測。
         state.published = published
         state.training_files = training_files
-        update_job(state, "completed", "completed", "訓練完成", counts=published.report["data"])
+        message = "訓練完成"
+        if state.site_data:
+            try:
+                await run_in_threadpool(build_site_table, published, state.site_data, table_progress)
+            # 表算不出來不影響已經上線的模型，只提醒要重算。
+            except Exception:  # pylint: disable=broad-exception-caught
+                LOGGER.exception("Could not build the site table for run %s", run_id)
+                message = SITE_TABLE_ERROR
+        update_job(state, "completed", "completed", message, counts=published.report["data"])
 
 
 async def training_status(request):
@@ -305,4 +363,4 @@ async def predict_landing(request):
     return JSONResponse(result)
 
 
-app = create_app()
+app = create_app(site_data=SITE_DATA)

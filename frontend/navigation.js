@@ -1,6 +1,6 @@
 "use strict";
 
-// 導覽與動畫：頁面切換、導覽列的玻璃選取框、手機頁首收合。
+// 導覽：頁面切換、導覽列的玻璃選取框、手機頁首收合。
 
 const siteHeader = document.querySelector(".site-header");
 const brand = byId("home-link");
@@ -8,26 +8,6 @@ const pageArea = byId("top");
 const navigation = byId("site-navigation");
 const bottomNavigation = byId("bottom-navigation");
 const wideLayout = window.matchMedia("(min-width: 46rem)");
-const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-// Motion tokens. The CSS variables are the source of truth; these values are
-// the fallback if the stylesheet has not been applied when an animation starts.
-const motionTokens = {
-  exit: ["--motion-exit", "--motion-ease-exit", 90, "cubic-bezier(0.3, 0, 1, 1)"],
-  effects: ["--motion-effects-default", "--motion-ease-effects", 200, "cubic-bezier(0.34, 0.8, 0.34, 1)"],
-  spatial: ["--motion-spatial-fast", "--motion-ease-spatial", 350, "cubic-bezier(0.27, 1.06, 0.18, 1)"],
-};
-
-function motionToken(name) {
-  const [durationName, easingName, fallbackDuration, fallbackEasing] = motionTokens[name];
-  const styles = getComputedStyle(document.documentElement);
-  const duration = parseFloat(styles.getPropertyValue(durationName));
-  const easing = styles.getPropertyValue(easingName).trim();
-  return {
-    duration: Number.isFinite(duration) && duration >= 0 ? duration : fallbackDuration,
-    easing: easing || fallbackEasing,
-  };
-}
-const runningAnimations = new Set();
 let activeView = null;
 let viewExit = null;
 // While the pages move along with the navigation lens: that lens, where the pages start in main, how far
@@ -36,51 +16,15 @@ let pageTurn = null;
 const views = [
   {
     id: "training-view", link: byId("training-link"), mobileLink: byId("mobile-training-link"),
-    heading: byId("training-heading"),
+    heading: byId("training-heading") ?? byId("training-data-summary-heading"),
   },
   {
     id: "prediction-view", link: byId("prediction-link"), mobileLink: byId("mobile-prediction-link"),
     heading: byId("prediction-heading"),
   },
 ];
-
-function canAnimate(element) {
-  return !reduceMotion.matches && !document.hidden && !element.closest("[hidden]") &&
-    typeof element.animate === "function";
-}
-
-// Only opacity, translate and scale are animated, so the compositor can run them off the main thread.
-// Animation is decoration: if the browser rejects one, skip it and let the page keep working.
-function animate(element, keyframes, tokenName, options) {
-  let animation;
-  try {
-    animation = element.animate(keyframes, { ...motionToken(tokenName), ...options });
-  } catch (error) {
-    console.warn("略過動畫：", error);
-    return null;
-  }
-  runningAnimations.add(animation);
-  const forget = () => runningAnimations.delete(animation);
-  animation.addEventListener("finish", forget);
-  animation.addEventListener("cancel", forget);
-  return animation;
-}
-
-function stopAnimations(element) {
-  for (const animation of runningAnimations) {
-    if (animation.effect.target === element) animation.cancel();
-  }
-}
-
-function reveal(element, { distance = 8, scale = 1 } = {}) {
-  if (!canAnimate(element)) return;
-  stopAnimations(element);
-  animate(element, { opacity: [0, 1] }, "effects");
-  const movement = {};
-  if (distance) movement.translate = [`0 ${distance}px`, "0 0"];
-  if (scale !== 1) movement.scale = [scale, 1];
-  if (Object.keys(movement).length) animate(element, movement, "spatial");
-}
+// 網址沒有指定時先開哪一頁：系統是第一頁，公開網站是落點預測（見 site_page.py）。
+const homeView = views.find((view) => view.id === document.body.dataset.home) ?? views[0];
 
 function markCurrentLinks(view) {
   for (const item of views) {
@@ -262,7 +206,7 @@ function goToView(view) {
 }
 
 function viewFromLocation() {
-  return views.find((view) => window.location.hash === "#" + view.id) ?? views[0];
+  return views.find((view) => window.location.hash === "#" + view.id) ?? homeView;
 }
 
 function updateAddress(view) {
@@ -289,7 +233,7 @@ for (const view of views) {
   view.link.addEventListener("click", (event) => navigate(event, view));
   view.mobileLink.addEventListener("click", (event) => navigate(event, view));
 }
-brand.addEventListener("click", (event) => navigate(event, views[0]));
+brand.addEventListener("click", (event) => navigate(event, homeView));
 window.addEventListener("hashchange", () => goToView(viewFromLocation()));
 
 // Liquid glass selection for both navigation bars. Press anywhere on a bar and the selection lifts
