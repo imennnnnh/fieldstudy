@@ -1,9 +1,11 @@
 """驗證實測資料解析、模型評分與服務 API。"""
 
 import csv
+import gzip
 import io
 import json
 import os
+import re
 import tempfile
 import unittest
 from concurrent.futures.process import BrokenProcessPool
@@ -14,12 +16,13 @@ from uuid import uuid4
 import numpy as np
 from openpyxl import Workbook
 
-from . import models, training
-from .app import create_app, reliability
+from . import models, site_page, training
+from .app import SITE_TABLE_ERROR, create_app, reliability
 from .evaluation import cell_probabilities, evaluate, landing_errors, landing_spread, summarize_validity
 from .excel_loader import EXCEL_HEADERS, Ball, DataError, ExcelSource, parse_integer, read_excel
 from .gaussian_process import GroupedGaussianProcess, negative_likelihood
 from .models import engineer, make_model, make_validity_model, predict_axis, single_threaded, valid_probability
+from .site_table import NO_PROBABILITY, SIZES, STEPS, build_site_table, landing_hundredths, whole_percents
 from .storage import KEEP_RUNS, PublishedRun, prune_old_runs, read_json, write_json
 from .training import (
     Steps, TrainingError, make_folds, outlier_mask, prepare_validity, seen_evaluation, seen_folds, train, train_validity,
@@ -609,7 +612,7 @@ class ModelTests(unittest.TestCase):
         self.assertAlmostEqual(errors["distance"], 1.36 ** 0.5)
 
 
-async def request(app, method, path, *, body=b"", content_type=b"application/json"):
+async def request(app, method, path, *, body=b"", content_type=b"application/json", site=None):
     """直接送出 ASGI 請求，收集 HTTP 狀態與 JSON。"""
     messages = []
 
@@ -622,7 +625,7 @@ async def request(app, method, path, *, body=b"", content_type=b"application/jso
     await app({
         "type": "http", "asgi": {"version": "3.0"}, "method": method,
         "path": path, "root_path": "", "query_string": b"",
-        "headers": [(b"content-type", content_type)],
+        "headers": [(b"content-type", content_type), *([(b"sec-fetch-site", site)] if site else [])],
     }, receive, send)
     return messages[0]["status"], json.loads(messages[-1]["body"])
 
@@ -640,6 +643,115 @@ def multipart(files):
         "body": b"".join(parts) + b"--" + boundary + b"--\r\n",
         "content_type": b"multipart/form-data; boundary=" + boundary,
     }
+
+
+class SurfaceAxis:
+    """假模型：答案隨四參數變化，用來確認表的排列順序和數字沒有對錯格。"""
+
+    classes_ = (0, 1)
+
+    def __init__(self, *weights):
+        self.weights = weights
+
+    def predict(self, features):
+        return 1 + 4 * (np.asarray(features) @ self.weights % 1)
+
+    def predict_proba(self, features):
+        share = np.asarray(features) @ self.weights % 1
+        return np.column_stack((1 - share, share))
+
+
+def read_site_table(directory):
+    """照 site/site.js 的做法把表還原，每列一種答案、每格一組參數。"""
+    raw = np.frombuffer(gzip.decompress((directory / "predictions.bin").read_bytes()), np.uint8)
+    low, high = raw.reshape(3, 2, -1).astype(np.int64).transpose(1, 0, 2)
+    return (low + 256 * high).reshape(3, *SIZES)
+
+
+class SiteTableTests(unittest.TestCase):
+    """公開網站查到的答案，要和系統算的一樣。"""
+
+    def test_rounding_never_moves_a_ball_to_another_cell(self):
+        values = np.linspace(1, 5, 40001)
+        stored = landing_hundredths(values)
+        self.assertTrue(np.array_equal(np.floor(stored / 100 + 0.5), np.floor(values + 0.5)))
+        self.assertLess(np.abs(stored / 100 - values).max(), 0.0101)
+        self.assertEqual(landing_hundredths([1.497, 1.5, 5]).tolist(), [149, 150, 500])
+
+    def test_rounding_keeps_the_validity_warning(self):
+        self.assertEqual(whole_percents([0, 0.197, 0.2, 0.4999, 0.5, 0.934, 1]).tolist(), [0, 19, 20, 49, 50, 93, 100])
+
+    def test_table_answers_every_setting_like_the_model(self):
+        fakes = {
+            "x": SurfaceAxis(0.013, 0.11, 0.0071, 0.0037), "y": SurfaceAxis(0.031, 0.07, 0.0113, 0.0019),
+            "valid": SurfaceAxis(0.017, 0.05, 0.0029, 0.0101),
+        }
+        report = {
+            "run_id": "test-run", "validation_hits": {"same_cell": 6, "within_one": 9},
+            "evaluation": {"balls": 10, "mean_distance": 0.5},
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory) / "data"
+            steps = []
+            build_site_table(PublishedRun(report, fakes, {}, (0.4, 0.5)), folder, steps.append)
+            self.assertEqual(steps, list(range(STEPS)))
+            table, info = read_site_table(folder), read_json(folder / "predictions.json")
+            self.assertEqual((info["run_id"], tuple(info["sizes"])), ("test-run", SIZES))
+            self.assertEqual((info["accuracy"]["within_one"], info["report"]), (0.9, report))
+            for setting in ((1, 1, 1, 1), (28, 9, 59, 99), (20, 5, 1, 45), (3, 8, 41, 7)):
+                x, y, valid = table[(slice(None), *(value - 1 for value in setting))]
+                exact = [fakes[axis].predict([setting])[0] for axis in "xy"]
+                self.assertLess(np.abs(np.array([x, y]) / 100 - exact).max(), 0.0101)
+                self.assertAlmostEqual(valid / 100, fakes["valid"].predict_proba([setting])[0, 1], delta=0.0101)
+                looked_up = np.outer(info["chances"]["x"][x - 100], info["chances"]["y"][y - 100])
+                np.testing.assert_allclose(looked_up, cell_probabilities(x / 100, y / 100, (0.4, 0.5)), atol=2e-4)
+            # 沒有有效球機率模型時仍能產生表。
+            del fakes["valid"]
+            build_site_table(PublishedRun(report, fakes), folder, steps.append)
+            self.assertTrue((read_site_table(folder)[2] == NO_PROBABILITY).all())
+            self.assertIsNone(read_json(folder / "predictions.json")["chances"])
+            self.assertEqual(len(list(folder.iterdir())), 2)
+
+
+class SitePageTests(unittest.TestCase):
+    """公開網站和系統共用畫面，但不能帶到訓練功能，也不能放進多餘的檔案。"""
+
+    def test_visitors_get_the_same_page_without_training(self):
+        system = (site_page.FRONTEND / "index.html").read_text(encoding="utf-8")
+        page = site_page.public_page()
+        prediction = re.compile(r'<section class="workspace" id="prediction-view".*</main>', re.DOTALL)
+        self.assertEqual(
+            prediction.search(page)[0], prediction.search(system)[0].replace("等待訓練迴歸模型", "資料載入中…"),
+        )
+        for hidden in ("train-button", 'type="file"', "clear-training-files", "app.js", "模型訓練", "只在系統"):
+            self.assertIn(hidden, system)
+            self.assertNotIn(hidden, page)
+        self.assertIn("default-src 'none'; script-src 'self'", page)
+        self.assertNotRegex(page, r'(?:src|href)="(?:/|https?:)')
+        self.assertNotRegex(page, r'<script(?![^>]*src=)|\sstyle=|\son\w+=')
+
+    def test_only_listed_files_are_uploaded(self):
+        with tempfile.TemporaryDirectory() as directory:
+            data, output = Path(directory) / "data", Path(directory) / "output"
+            data.mkdir()
+            for name in (*site_page.DATA_FILES, "不該公開.xlsx"):
+                (data / name).write_bytes(b"{}")
+            with patch("backend.site_page.SITE_DATA", data):
+                site_page.build_site(output)
+            files = {path.relative_to(output).as_posix() for path in output.rglob("*") if path.is_file()}
+            page = (output / "index.html").read_text(encoding="utf-8")
+        self.assertEqual(files, {
+            "index.html", "data/predictions.json", "data/predictions.bin",
+            *(f"static/{name}" for name in site_page.STATIC_FILES),
+        })
+        self.assertLessEqual(set(re.findall(r'(?:src|href)="(static/[^"?]+)', page)), files)
+
+    def test_a_changed_page_stops_instead_of_going_out_half_done(self):
+        with tempfile.TemporaryDirectory() as directory, patch("backend.site_page.FRONTEND", Path(directory)):
+            (Path(directory) / "index.html").write_text("<body></body>", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                site_page.public_page()
+
 
 class APITests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
@@ -663,6 +775,63 @@ class APITests(unittest.IsolatedAsyncioTestCase):
                 "run_id": "test-run", "x": 2.6, "y": 4.0, "valid_probability": None,
                 "cell_probabilities": None, "measured": [], "reliability": None,
             }))
+
+    async def test_other_websites_cannot_start_training(self):
+        """其他網站的網頁不能叫系統訓練或清資料；自己的網頁和直接開啟不受影響。"""
+        app = create_app(self.root)
+        upload = multipart([("壞檔.txt", b"")])
+        async with app.router.lifespan_context(app):
+            for site in (b"cross-site", b"same-site"):
+                self.assertEqual((await request(app, "POST", "/api/training", site=site, **upload))[0], 403)
+                self.assertEqual((await request(app, "DELETE", "/api/training/files", site=site))[0], 403)
+            self.assertEqual(app.state.job["status"], "idle")
+            self.assertEqual((await request(app, "POST", "/api/training", site=b"same-origin", **upload))[0], 400)
+            self.assertEqual((await request(app, "GET", "/api/training/status", site=b"cross-site"))[0], 200)
+
+    async def test_training_refreshes_the_site_table(self):
+        """訓練完自動更新公開網站的表；算表失敗時模型照樣上線，只提醒要重算。"""
+        rows = [EXCEL_HEADERS] + [("測試", group, 2, 3, 4, "(1,2)", "(2,2)", "未過網") for group in range(1, 8)]
+        site_data = self.root / "site"
+        app = create_app(self.root, site_data)
+        reported = []
+
+        def fake_table(published, directory, progress):
+            self.assertEqual((directory, app.state.published.run_id), (site_data, published.run_id))
+            for step in range(STEPS):
+                progress(step)
+
+        def remember(path, payload):
+            if path.name == "training_status.json" and payload.get("total"):
+                reported.append((payload["completed"], payload["total"]))
+            write_json(path, payload)
+
+        async with app.router.lifespan_context(app):
+            with (
+                patch("backend.models.TREE_COUNT", 2), patch("backend.app.write_json", side_effect=remember),
+                patch("backend.app.build_site_table", side_effect=fake_table),
+            ):
+                await request(app, "POST", "/api/training", **multipart([("一.xlsx", workbook_bytes(rows))]))
+                await app.state.task
+            self.assertEqual((app.state.job["status"], app.state.job["message"]), ("completed", "訓練完成"))
+            total = reported[0][1]
+            self.assertEqual(reported, [(step, total) for step in range(total)])
+
+            with (
+                patch("backend.models.TREE_COUNT", 2), self.assertLogs("backend.app", level="ERROR"),
+                patch("backend.app.build_site_table", side_effect=OSError("磁碟已滿")),
+            ):
+                _, job = await request(app, "POST", "/api/training", **multipart([]))
+                await app.state.task
+            self.assertEqual(app.state.published.run_id, job["run_id"])
+            self.assertEqual((app.state.job["status"], app.state.job["message"]), ("completed", SITE_TABLE_ERROR))
+
+        # 算到一半關掉系統：模型已經上線，但要提醒表是舊的。
+        write_json(self.root / "artifacts" / "training_status.json", {
+            "run_id": job["run_id"], "status": "running", "phase": "site_table", "message": "",
+        })
+        restarted = create_app(self.root)
+        async with restarted.router.lifespan_context(restarted):
+            self.assertEqual(restarted.state.job["message"], SITE_TABLE_ERROR)
 
     async def test_zero_valid_and_too_few_groups_report_counts(self):
         app = create_app(self.root)

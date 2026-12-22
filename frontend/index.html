@@ -5,9 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>桌球發球機落點預測</title>
   <link rel="stylesheet" href="/static/styles.css?v=168">
-  <script src="/static/report.js?v=3" defer></script>
-  <script src="/static/navigation.js?v=14" defer></script>
-  <script src="/static/app.js?v=70" defer></script>
+  <script src="/static/common.js?v=2" defer></script>
+  <script src="/static/report.js?v=4" defer></script>
+  <script src="/static/navigation.js?v=16" defer></script>
+  <script src="/static/prediction.js?v=2" defer></script>
+  <script src="/static/app.js?v=72" defer></script>
 </head>
 <body>
   <div id="page-start" aria-hidden="true"></div>
@@ -30,6 +32,7 @@
     </header>
     <main id="top" aria-label="桌球發球機落點預測">
       <section class="workspace" id="training-view" aria-label="模型訓練">
+        <!-- 只在系統 -->
         <section class="panel" id="training" aria-labelledby="training-heading">
           <h2 id="training-heading" tabindex="-1">訓練資料</h2>
           <div class="file-group">
@@ -60,9 +63,10 @@
           <progress id="train-progress" aria-label="整體訓練進度" hidden></progress>
           <p id="data-counts" class="field-help"></p>
         </section>
+        <!-- /只在系統 -->
 
         <section class="panel" id="training-data-summary" aria-labelledby="training-data-summary-heading" hidden>
-          <h2 id="training-data-summary-heading">訓練資料整理</h2>
+          <h2 id="training-data-summary-heading" tabindex="-1">訓練資料整理</h2>
           <section class="report-block" aria-labelledby="training-counts-heading">
             <h3 id="training-counts-heading">用了多少資料？</h3>
             <div id="report-counts" class="training-counts">

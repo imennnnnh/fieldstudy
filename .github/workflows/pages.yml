@@ -1,0 +1,47 @@
+# 把公開網站放上 GitHub Pages：main 分支的網站檔案有更新時自動執行。
+# 只上傳 backend/site_page.py 列出的檔案；原始 Excel、模型和後端程式都不會進網站。
+name: 更新公開網站
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", "frontend/**", "backend/site_page.py", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+# 預設什麼權限都沒有，每個工作只拿自己需要的。
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      # 工具都鎖定在確切的版本編號，原作者的帳號被盜、版本被換掉時也不會跟著中招。
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 收集網站檔案
+        run: python3 -m backend.site_page _site
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
