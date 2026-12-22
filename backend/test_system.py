@@ -612,8 +612,8 @@ class ModelTests(unittest.TestCase):
         self.assertAlmostEqual(errors["distance"], 1.36 ** 0.5)
 
 
-async def request(app, method, path, *, body=b"", content_type=b"application/json", site=None):
-    """直接送出 ASGI 請求，收集 HTTP 狀態與 JSON。"""
+async def request(app, method, path, *, body=b"", content_type=b"application/json", site=None, host=b"127.0.0.1:8000"):
+    """直接送出 ASGI 請求，收集 HTTP 狀態與內容（JSON 會先解開）。"""
     messages = []
 
     async def receive():
@@ -625,9 +625,13 @@ async def request(app, method, path, *, body=b"", content_type=b"application/jso
     await app({
         "type": "http", "asgi": {"version": "3.0"}, "method": method,
         "path": path, "root_path": "", "query_string": b"",
-        "headers": [(b"content-type", content_type), *([(b"sec-fetch-site", site)] if site else [])],
+        "headers": [
+            (b"host", host), (b"content-type", content_type), *([(b"sec-fetch-site", site)] if site else []),
+        ],
     }, receive, send)
-    return messages[0]["status"], json.loads(messages[-1]["body"])
+    content = messages[-1]["body"]
+    is_json = dict(messages[0]["headers"])[b"content-type"] == b"application/json"
+    return messages[0]["status"], json.loads(content) if is_json else content.decode("utf-8")
 
 
 def multipart(files):
@@ -787,6 +791,17 @@ class APITests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(app.state.job["status"], "idle")
             self.assertEqual((await request(app, "POST", "/api/training", site=b"same-origin", **upload))[0], 400)
             self.assertEqual((await request(app, "GET", "/api/training/status", site=b"cross-site"))[0], 200)
+
+    async def test_only_own_addresses_are_accepted(self):
+        """惡意網站把自己的網址指到這台電腦時，連讀取都不行；電腦和手機原本的網址照常使用。"""
+        app = create_app(self.root)
+        async with app.router.lifespan_context(app):
+            for host in (b"127.0.0.1:8000", b"localhost:8001", b"example.tail1234.ts.net"):
+                self.assertEqual((await request(app, "GET", "/api/training/status", host=host))[0], 200)
+            for host in (b"evil.example:8000", b"127.0.0.1.evil.example", b"ts.net.evil.example", b"evilts.net", b""):
+                for method, path in (("GET", "/api/training/status"), ("DELETE", "/api/training/files")):
+                    status, _ = await request(app, method, path, host=host, site=b"same-origin")
+                    self.assertEqual(status, 400, (host, method))
 
     async def test_training_refreshes_the_site_table(self):
         """訓練完自動更新公開網站的表；算表失敗時模型照樣上線，只提醒要重算。"""
