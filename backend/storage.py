@@ -1,3 +1,5 @@
+"""保存與載入：上傳的 Excel、訓練完成的模型和報表，以及下次訓練要沿用的檔案清單。"""
+
 import csv
 import json
 import shutil
@@ -12,6 +14,7 @@ import sklearn
 from sklearn.base import is_classifier, is_regressor
 from sklearn.utils.validation import check_is_fitted
 
+from .evaluation import landing_spread
 from .excel_loader import PARAMETER_KEYS, ExcelSource
 
 
@@ -19,10 +22,14 @@ from .excel_loader import PARAMETER_KEYS, ExcelSource
 # 版本 3：另加有效球機率模型。版本 2 仍可載入，只是沒有有效球機率。
 # 版本 4：候選加入 MLP，模型平均改為四者；報表另記已實測參數的命中率。舊版仍可載入。
 # 版本 5：已實測參數的命中率改用逐球五折（不再拿訓練球回測，舊算法偏高）。
-REPORT_VERSION = 5
-SUPPORTED_REPORT_VERSIONS = {2, 3, 4, 5}
+# 版本 6：加入球路物理模擬特徵與高斯過程，落點模型以此取代 Random Forest 與 MLP，模型平均改為三者。舊版仍可載入。
+# 版本 7：有效球機率改為 Extra Trees 和梯度提升樹的平均；落點預測限制在第 1～5 格的範圍內。舊版仍可載入。
+REPORT_VERSION = 7
+SUPPORTED_REPORT_VERSIONS = {2, 3, 4, 5, 6, 7}
 # 從這一版起，報表的 seen_evaluation 才是沒看過該球的成績；更舊的版本不拿來給使用者看。
 HONEST_SEEN_EVALUATION_VERSION = 5
+# 每份模型約 20～30MB，只保留最近幾份（含正式模型），避免硬碟越用越滿。
+KEEP_RUNS = 3
 
 
 @dataclass(frozen=True)
@@ -33,6 +40,8 @@ class PublishedRun:
     settings: frozenset = frozenset()
     # 每組四參數實測過的有效落點，單球預測時列出給使用者對照。
     measured: dict = field(default_factory=dict)
+    # 落點在 X、Y 軸散開的寬度，由留出球估計，用來計算單球預測的每格機率。
+    spreads: tuple | None = None
 
     @property
     def run_id(self):
@@ -88,6 +97,10 @@ def save_uploads(data_dir, run_id, files):
     return sources
 
 
+def file_hash(stream):
+    return file_digest(stream, "sha256").hexdigest()
+
+
 def with_training_files(pointer, files):
     return {**pointer, "training_files": [asdict(file) for file in files]}
 
@@ -108,7 +121,10 @@ def clear_training_files(artifacts):
 
 
 def stage_training_files(data_dir, run_id, saved_files, uploads):
-    """按內容去重，僅保存新增的 Excel，並重新編排本批次的來源編號。"""
+    """按內容去重，僅保存新增的 Excel，並重新編排本批次的來源編號。
+
+    回傳（下次訓練要沿用的清單, 本次要讀取的來源, 新增的檔名）；沒有新增檔案時，前兩項就是已保存的檔案。
+    """
     files = []
     seen = set()
     for file in saved_files:
@@ -118,7 +134,7 @@ def stage_training_files(data_dir, run_id, saved_files, uploads):
         digest = file.sha256
         if digest is None:
             with path.open("rb") as stream:
-                digest = file_digest(stream, "sha256").hexdigest()
+                digest = file_hash(stream)
         if digest not in seen:
             seen.add(digest)
             files.append(replace(file, sha256=digest))
@@ -127,18 +143,17 @@ def stage_training_files(data_dir, run_id, saved_files, uploads):
     digests = []
     for filename, stream in uploads:
         stream.seek(0)
-        digest = file_digest(stream, "sha256").hexdigest()
+        digest = file_hash(stream)
         if digest not in seen:
             seen.add(digest)
             stream.seek(0)
             new_uploads.append((filename, stream))
             digests.append(digest)
-    if not new_uploads:
-        return [], [], []
 
+    new_sources = save_uploads(data_dir, run_id, new_uploads) if new_uploads else []
     new_files = [
         TrainingFile(source.filename, run_id, source.file_id, digest)
-        for source, digest in zip(save_uploads(data_dir, run_id, new_uploads), digests, strict=True)
+        for source, digest in zip(new_sources, digests, strict=True)
     ]
     files.extend(new_files)
     sources = [
@@ -148,7 +163,37 @@ def stage_training_files(data_dir, run_id, saved_files, uploads):
     return files, sources, [file.filename for file in new_files]
 
 
+def load_predictions(path, expected_balls):
+    """讀取逐折驗證紀錄，回傳每組四參數的實測落點，以及落點在兩軸散開的寬度。"""
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        reader = csv.DictReader(stream)
+        if "ball_id" not in (reader.fieldnames or []):
+            raise ValueError("逐折驗證紀錄不完整。")
+        rows = list(reader)
+    ball_ids = [row["ball_id"] for row in rows]
+    if len(ball_ids) != expected_balls or len(set(ball_ids)) != len(ball_ids) or not all(ball_ids):
+        raise ValueError("逐折驗證紀錄的球數或唯一球號不符。")
+    measured = {}
+    for row in rows:
+        parameters = tuple(int(row[key]) for key in PARAMETER_KEYS)
+        measured.setdefault(parameters, []).append((int(row["actual_x"]), int(row["actual_y"])))
+    spreads = tuple(
+        landing_spread([float(row[f"predicted_{axis}"]) for row in rows], [int(row[f"actual_{axis}"]) for row in rows])
+        for axis in "xy"
+    )
+    return measured, spreads
+
+
+def check_model(model, name, expected_type, type_name):
+    if not expected_type(model):
+        raise ValueError(f"{name}須為{type_name}。")
+    check_is_fitted(model)
+    if model.n_features_in_ != len(PARAMETER_KEYS):
+        raise ValueError(f"{name}的輸入參數數目不符。")
+
+
 def load_bundle(directory, run_id):
+    """載入一份訓練成果，內容不完整或版本不符時拒絕載入。"""
     report = read_json(directory / "report.json")
     if not isinstance(report, dict):
         raise ValueError("訓練報表須為 JSON 物件。")
@@ -156,35 +201,17 @@ def load_bundle(directory, run_id):
         raise ValueError(f"不支援的報表版本（{report.get('report_version')}），請重新訓練。")
     if report["run_id"] != run_id or report["scikit_learn_version"] != sklearn.__version__:
         raise ValueError("訓練批次或 scikit-learn 版本不符。")
-    with (directory / "fold_predictions.csv").open(encoding="utf-8-sig", newline="") as stream:
-        reader = csv.DictReader(stream)
-        if "ball_id" not in (reader.fieldnames or []):
-            raise ValueError("逐折驗證紀錄不完整。")
-        rows = list(reader)
-        ball_ids = [row["ball_id"] for row in rows]
-        measured = {}
-        for row in rows:
-            parameters = tuple(int(row[key]) for key in PARAMETER_KEYS)
-            measured.setdefault(parameters, []).append((int(row["actual_x"]), int(row["actual_y"])))
-        settings = frozenset(measured)
-        if len(ball_ids) != report["data"]["training_balls"] or len(set(ball_ids)) != len(ball_ids) or not all(ball_ids):
-            raise ValueError("逐折驗證紀錄的球數或唯一球號不符。")
+    measured, spreads = load_predictions(directory / "fold_predictions.csv", report["data"]["training_balls"])
     models = {axis: joblib.load(directory / f"model_{axis}.joblib") for axis in "xy"}
     for axis, model in models.items():
-        if not is_regressor(model):
-            raise ValueError(f"{axis.upper()} 軸模型須為迴歸模型。")
-        check_is_fitted(model)
-        if model.n_features_in_ != len(PARAMETER_KEYS):
-            raise ValueError(f"{axis.upper()} 軸模型的輸入參數數目不符。")
+        check_model(model, f"{axis.upper()} 軸模型", is_regressor, "迴歸模型")
     if (report.get("validity") or {}).get("available"):
         model = joblib.load(directory / "model_valid.joblib")
-        if not is_classifier(model):
-            raise ValueError("有效球機率模型須為分類模型。")
-        check_is_fitted(model)
-        if model.n_features_in_ != len(PARAMETER_KEYS) or not set(model.classes_) <= {0, 1}:
-            raise ValueError("有效球機率模型的輸入參數或類別不符。")
+        check_model(model, "有效球機率模型", is_classifier, "分類模型")
+        if not set(model.classes_) <= {0, 1}:
+            raise ValueError("有效球機率模型的類別不符。")
         models["valid"] = model
-    return PublishedRun(report, models, settings, measured)
+    return PublishedRun(report, models, frozenset(measured), measured, spreads)
 
 
 def publish(artifacts, run_id, models, records, report, training_files):
@@ -209,10 +236,6 @@ def publish(artifacts, run_id, models, records, report, training_files):
     write_json(artifacts / "latest_success.json", with_training_files({"run_id": run_id}, training_files))
     prune_old_runs(artifacts, run_id)
     return published
-
-
-# 每份模型約 30MB，只保留最近幾份（含正式模型），避免硬碟越用越滿。
-KEEP_RUNS = 3
 
 
 def prune_old_runs(artifacts, current_run_id):

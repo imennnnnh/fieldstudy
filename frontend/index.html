@@ -4,8 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>桌球發球機落點預測</title>
-  <link rel="stylesheet" href="/static/styles.css?v=112">
-  <script src="/static/app.js?v=52" defer></script>
+  <link rel="stylesheet" href="/static/styles.css?v=131">
+  <script src="/static/report.js?v=2" defer></script>
+  <script src="/static/navigation.js?v=1" defer></script>
+  <script src="/static/app.js?v=63" defer></script>
 </head>
 <body>
   <div id="page-start" aria-hidden="true"></div>
@@ -13,6 +15,8 @@
   <div class="shell app-layout">
     <header class="site-header">
       <div class="header-inner">
+        <span class="header-plate header-plate--old" aria-hidden="true" hidden></span>
+        <span class="header-plate" id="header-plate" aria-hidden="true"></span>
         <div class="model-state" id="model-state" data-state="checking">
           <span>正式模型</span>
           <strong id="model-state-text" role="status">確認中…</strong>
@@ -42,7 +46,7 @@
                 <span class="file-title" id="training-file-label">選擇訓練檔案</span>
                 <span class="file-meta" id="training-file-format">Excel (.xlsx) · 可選多份</span>
               </span>
-              <input id="files" name="files" type="file" accept=".xlsx" multiple required aria-labelledby="training-file-label" aria-describedby="training-file-format training-file-help train-file-error">
+              <input id="files" name="files" type="file" accept=".xlsx" multiple aria-labelledby="training-file-label" aria-describedby="training-file-format training-file-help train-file-error">
             </label>
             <div class="file-group" id="selected-training" hidden>
               <h3 id="selected-files-heading">本次新增</h3>
@@ -53,13 +57,13 @@
             <button class="action-button" id="train-button" type="submit" disabled>啟動訓練</button>
           </form>
           <p id="train-status" class="feedback" role="status"></p>
-          <progress id="train-progress" aria-label="目前階段已完成的模型數" hidden></progress>
+          <progress id="train-progress" aria-label="整體訓練進度" hidden></progress>
           <p id="data-counts" class="field-help"></p>
         </section>
 
         <section class="panel" id="independent-test" aria-labelledby="test-heading">
-          <h2 id="test-heading">正式模型獨立測試</h2>
-          <p class="field-help">新實測資料先在這裡測，再拿去訓練，才測得出真實準確率</p>
+          <h2 id="test-heading">獨立測試</h2>
+          <p class="field-help">拿模型沒看過的新資料來考它，考完再拿去訓練</p>
           <form id="test-form">
             <label class="file-picker" for="test-file">
               <span class="file-icon" aria-hidden="true"></span>
@@ -80,14 +84,14 @@
         <section class="panel" id="training-data-summary" aria-labelledby="training-data-summary-heading" hidden>
           <h2 id="training-data-summary-heading">訓練資料整理</h2>
           <section class="report-block" aria-labelledby="training-counts-heading">
-            <h3 id="training-counts-heading">資料篩選與回歸用量</h3>
+            <h3 id="training-counts-heading">用了多少資料？</h3>
             <div id="report-counts" class="training-counts">
               <section aria-labelledby="raw-counts-heading">
-                <h4 id="raw-counts-heading">原始資料統計</h4>
+                <h4 id="raw-counts-heading">收集到的球</h4>
                 <dl class="training-count-grid training-count-grid--raw">
                   <div class="training-count">
-                    <dt>總球位</dt>
-                    <dd><span data-count="total_balls"></span> <span class="training-count-unit">球位</span></dd>
+                    <dt>全部</dt>
+                    <dd><span data-count="total_balls"></span> <span class="training-count-unit">球</span></dd>
                   </div>
                   <div class="training-count">
                     <dt>有效球</dt>
@@ -104,45 +108,34 @@
                 </dl>
               </section>
               <section aria-labelledby="regression-counts-heading">
-                <h4 id="regression-counts-heading">回歸資料</h4>
+                <h4 id="regression-counts-heading">拿來訓練的球</h4>
                 <dl class="training-count-grid training-count-grid--regression">
                   <div class="training-count">
-                    <dt>納入回歸球數</dt>
-                    <dd><span data-count="training_balls"></span> <span class="training-count-unit">球</span></dd>
-                  </div>
-                  <div class="training-count">
-                    <dt>四參數組數</dt>
-                    <dd><span data-count="training_groups"></span> <span class="training-count-unit">組</span></dd>
-                  </div>
-                  <div class="training-count">
-                    <dt>離群球（不當教材）</dt>
+                    <dt>離群球（剔除）</dt>
                     <dd><span data-count="outlier_balls"></span> <span class="training-count-unit">球</span></dd>
+                  </div>
+                  <div class="training-count">
+                    <dt>實際訓練</dt>
+                    <dd><span id="fitted-balls"></span> <span class="training-count-unit">球</span></dd>
+                  </div>
+                  <div class="training-count">
+                    <dt>參數組合</dt>
+                    <dd><span data-count="training_groups"></span> <span class="training-count-unit">組</span></dd>
                   </div>
                 </dl>
               </section>
             </div>
           </section>
           <section class="report-block" aria-labelledby="landing-distribution-heading">
-            <h3 id="landing-distribution-heading">有效球落點分布</h3>
-            <section id="axis-distribution" class="axis-charts" aria-label="各軸每格有效球數"></section>
+            <h3 id="landing-distribution-heading">球都落在哪裡？</h3>
             <figure class="landing-heatmap">
-              <figcaption id="landing-heatmap-heading">有效球落點熱圖</figcaption>
-              <dl class="landing-coverage">
-                <div>
-                  <dt>有觀測格數</dt>
-                  <dd id="observed-coverage"></dd>
-                </div>
-                <div>
-                  <dt>有觀測格最少球數</dt>
-                  <dd id="observed-minimum"></dd>
-                </div>
-              </dl>
+              <figcaption id="landing-heatmap-heading">每一格落了幾顆有效球</figcaption>
               <table id="landing-grid" aria-labelledby="landing-heatmap-heading" aria-describedby="landing-heatmap-note">
                 <colgroup><col class="landing-heatmap-x"></colgroup>
                 <thead>
-                  <tr aria-hidden="true"><td></td><td colspan="5">Y 軸</td></tr>
+                  <tr aria-hidden="true"><td></td><td colspan="5">球網</td></tr>
                   <tr>
-                    <td>X 軸</td>
+                    <td>X\Y</td>
                     <th scope="col" aria-label="Y 軸第 1 格">1</th>
                     <th scope="col" aria-label="Y 軸第 2 格">2</th>
                     <th scope="col" aria-label="Y 軸第 3 格">3</th>
@@ -152,23 +145,34 @@
                 </thead>
                 <tbody></tbody>
               </table>
-              <div class="landing-heatmap-legend">
-                <p class="report-meta">越亮代表有效球越多</p>
-                <div id="landing-heatmap-scale" class="landing-heatmap-scale">
-                  <span>0 球</span>
-                  <span class="landing-heatmap-gradient" aria-hidden="true"></span>
-                  <span id="landing-heatmap-maximum"></span>
-                </div>
-              </div>
-              <p class="report-meta" id="landing-heatmap-note">Player A 視角，和落點預測熱圖同方向：X 往下增加，Y 往右增加。組設定：落在該格的四參數組合數</p>
+              <p class="report-meta" id="landing-heatmap-note">大字是球數，越亮越多；小字是用了幾組不同的發球參數。X 越大離網越遠，Y 越大越靠右（球員 A 視角）</p>
             </figure>
             <p id="unobserved-cells" class="report-meta"></p>
             <p id="coverage-warning" class="note"></p>
+            <details class="report-details">
+              <summary>查看各軸分布</summary>
+              <div class="report-detail-content">
+              <dl class="landing-coverage">
+                <div>
+                  <dt>有球的格子</dt>
+                  <dd id="observed-coverage"></dd>
+                </div>
+                <div>
+                  <dt>最少的一格</dt>
+                  <dd id="observed-minimum"></dd>
+                </div>
+              </dl>
+                <section id="axis-distribution" class="axis-charts" aria-label="各軸每格有效球數"></section>
+              </div>
+            </details>
           </section>
           <section class="report-block pearson-section" aria-labelledby="pearson-heading">
-            <h3 id="pearson-heading">發球參數與實測落點的線性相關</h3>
+            <header class="report-block-header">
+              <h3 id="pearson-heading">哪個參數和落點最有關？</h3>
+              <p id="pearson-summary" class="report-meta"></p>
+            </header>
             <div id="pearson-charts" class="pearson-charts"></div>
-            <p class="report-meta pearson-legend" id="pearson-legend">−1 負相關｜0 無線性相關｜+1 正相關</p>
+            <p class="report-meta pearson-legend" id="pearson-legend">長條越長關係越強，往右是同方向、往左是反方向。只看直線關係，接近 0 不代表沒影響</p>
             <details class="report-details">
               <summary>查看完整相關矩陣</summary>
               <div id="pearson" class="report-detail-content"></div>
@@ -177,13 +181,83 @@
         </section>
 
         <section class="panel" id="report-section" aria-labelledby="report-heading">
-          <h2 id="report-heading">五折整批評估報表</h2>
+          <h2 id="report-heading">模型成績</h2>
           <div id="report" class="report-content" hidden>
-            <p id="report-note" class="report-meta">成績來自五折留出的球。正式模型用全部資料重訓，實際表現以獨立測試為準。</p>
+            <p id="report-note" class="report-meta">五折驗證：每顆球都由沒學過它的模型來猜。正式模型用全部資料重訓，實際表現以獨立測試為準。</p>
+            <section class="report-block" aria-labelledby="validation-error-heading">
+              <h3 id="validation-error-heading">落點預測有多準？</h3>
+              <ul class="validation-error-bars" role="list">
+                <li class="validation-error-series" id="validation-model-error">
+                  <span class="report-headline">平均差 <strong class="validation-error-value"></strong> 格</span>
+                  <span class="axis-chart-track" aria-hidden="true"><span class="axis-chart-bar"></span></span>
+                </li>
+                <li class="validation-error-series" id="validation-baseline-error">
+                  <span>不用模型、全部猜平均位置，會差 <span class="validation-error-value"></span> 格</span>
+                  <span class="axis-chart-track" aria-hidden="true"><span class="axis-chart-bar"></span></span>
+                </li>
+              </ul>
+              <p id="validation-hits" class="report-hits" hidden></p>
+              <details class="report-details">
+                <summary>查看完整誤差指標</summary>
+                <div class="report-detail-content">
+                  <p id="validation-count" class="report-meta"></p>
+                  <div id="metrics"></div>
+                </div>
+              </details>
+            </section>
+            <section class="report-block" aria-labelledby="validity-heading">
+              <h3 id="validity-heading">會不會是有效球？</h3>
+              <p id="validity-unavailable" class="note" hidden></p>
+              <div id="validity-content" class="validation-error-overview">
+                <ul class="validation-error-bars" role="list">
+                  <li class="validation-error-series" id="validity-model">
+                    <span class="report-headline">模型猜對 <strong class="validation-error-value"></strong></span>
+                    <span class="axis-chart-track" aria-hidden="true"><span class="axis-chart-bar"></span></span>
+                  </li>
+                  <li class="validation-error-series" id="validity-baseline">
+                    <span><span id="validity-baseline-label"></span> <span class="validation-error-value"></span></span>
+                    <span class="axis-chart-track" aria-hidden="true"><span class="axis-chart-bar"></span></span>
+                  </li>
+                </ul>
+                <details class="report-details">
+                  <summary>查看完整指標</summary>
+                  <div class="report-detail-content">
+                    <p id="validity-count" class="report-meta"></p>
+                    <div id="validity-metrics"></div>
+                    <div id="validity-bands"></div>
+                  </div>
+                </details>
+              </div>
+            </section>
+            <section class="report-block" aria-labelledby="model-selection-heading">
+              <header class="report-block-header">
+                <h3 id="model-selection-heading">最後選了哪個模型？</h3>
+                <p class="report-meta">分數是平均誤差（MSE），越低越準。「模型平均」是把其他模型的答案合起來平均</p>
+              </header>
+              <div class="model-results" id="model-results">
+                <section class="model-result" data-axis="x" aria-labelledby="model-result-x-heading">
+                  <h4 id="model-result-x-heading">前後（X 軸）</h4>
+                  <p class="model-result-winner"></p>
+                  <dl class="model-result-scores"></dl>
+                </section>
+                <section class="model-result" data-axis="y" aria-labelledby="model-result-y-heading">
+                  <h4 id="model-result-y-heading">左右（Y 軸）</h4>
+                  <p class="model-result-winner"></p>
+                  <dl class="model-result-scores"></dl>
+                </section>
+              </div>
+              <details class="report-details">
+                <summary>查看完整選模明細</summary>
+                <div class="report-detail-content">
+                  <p id="selection-run" class="report-meta"></p>
+                  <div id="scores"></div>
+                </div>
+              </details>
+            </section>
             <section class="report-block" aria-labelledby="fold-guide-heading">
               <header class="report-block-header">
                 <h3 id="fold-guide-heading">資料怎麼輪流驗證？</h3>
-                <p class="report-meta">每輪 4 份訓練、1 份驗證，輪完五輪</p>
+                <p class="report-meta">資料分成 5 份，每輪拿 1 份當考卷、4 份當教材，輪完五輪</p>
               </header>
               <ol class="fold-rotation" id="fold-rotation" role="list"></ol>
               <details class="report-details">
@@ -195,134 +269,23 @@
                 </div>
               </details>
             </section>
-            <section class="report-block" aria-labelledby="model-selection-heading">
-              <header class="report-block-header">
-                <h3 id="model-selection-heading">最後選了哪個模型？</h3>
-                <p class="report-meta">五折平均 MSE（格²），越低越好</p>
-              </header>
-              <div class="model-results" id="model-results">
-                <section class="model-result" data-axis="x" aria-labelledby="model-result-x-heading">
-                  <h4 id="model-result-x-heading">X 軸勝出模型</h4>
-                  <p class="model-result-winner"></p>
-                  <dl class="model-result-scores">
-                    <div data-model="RFx"><dt>Random Forest</dt><dd></dd></div>
-                    <div data-model="ETx"><dt>Extra Trees</dt><dd></dd></div>
-                    <div data-model="HGBx"><dt>梯度提升樹</dt><dd></dd></div>
-                    <div data-model="MLPx"><dt>神經網路 MLP</dt><dd></dd></div>
-                    <div data-model="ENSx"><dt>模型平均</dt><dd></dd></div>
-                  </dl>
-                </section>
-                <section class="model-result" data-axis="y" aria-labelledby="model-result-y-heading">
-                  <h4 id="model-result-y-heading">Y 軸勝出模型</h4>
-                  <p class="model-result-winner"></p>
-                  <dl class="model-result-scores">
-                    <div data-model="RFy"><dt>Random Forest</dt><dd></dd></div>
-                    <div data-model="ETy"><dt>Extra Trees</dt><dd></dd></div>
-                    <div data-model="HGBy"><dt>梯度提升樹</dt><dd></dd></div>
-                    <div data-model="MLPy"><dt>神經網路 MLP</dt><dd></dd></div>
-                    <div data-model="ENSy"><dt>模型平均</dt><dd></dd></div>
-                  </dl>
-                </section>
-              </div>
-              <details class="report-details">
-                <summary>查看完整選模明細</summary>
-                <div class="report-detail-content">
-                  <p id="selection-run" class="report-meta"></p>
-                  <div id="scores"></div>
-                </div>
-              </details>
-            </section>
-            <section class="report-block" aria-labelledby="validation-error-heading">
-              <header class="report-block-header">
-                <h3 id="validation-error-heading">落點預測有多準？</h3>
-                <p id="validation-count" class="report-meta"></p>
-              </header>
-              <div class="validation-error-overview">
-                <p class="validation-mean">預測落點平均差 <span><strong id="validation-mean-distance"></strong> 格</span></p>
-                <ul class="validation-error-bars" role="list">
-                  <li class="validation-error-series" id="validation-model-error">
-                    <span>勝出模型</span>
-                    <span class="validation-error-value"></span>
-                    <span class="axis-chart-track" aria-hidden="true"><span class="axis-chart-bar"></span></span>
-                  </li>
-                  <li class="validation-error-series" id="validation-baseline-error">
-                    <span>基準線</span>
-                    <span class="validation-error-value"></span>
-                    <span class="axis-chart-track" aria-hidden="true"><span class="axis-chart-bar"></span></span>
-                  </li>
-                </ul>
-                <div class="validation-error-scale" aria-hidden="true">
-                  <span>0.00</span>
-                  <span id="validation-error-midpoint"></span>
-                  <span id="validation-error-maximum"></span>
-                </div>
-                <p class="report-meta">越小越準</p>
-              </div>
-              <dl class="validation-hits" id="validation-hits" aria-label="五折驗證命中率" hidden>
-                <div>
-                  <dt>猜中格子</dt>
-                  <dd><span data-count></span> 球，<strong data-rate></strong></dd>
-                </div>
-                <div>
-                  <dt>誤差 1 格以內</dt>
-                  <dd><span data-count></span> 球，<strong data-rate></strong></dd>
-                </div>
-              </dl>
-              <dl class="validation-axis-errors">
-                <div>
-                  <dt>X 軸平均差距</dt>
-                  <dd id="validation-x-mae"></dd>
-                </div>
-                <div>
-                  <dt>Y 軸平均差距</dt>
-                  <dd id="validation-y-mae"></dd>
-                </div>
-              </dl>
-              <details class="report-details">
-                <summary>查看完整誤差指標</summary>
-                <div id="metrics" class="report-detail-content"></div>
-              </details>
-            </section>
-            <section class="report-block" aria-labelledby="validity-heading">
-              <header class="report-block-header">
-                <h3 id="validity-heading">會不會是有效球？</h3>
-                <p id="validity-count" class="report-meta"></p>
-              </header>
-              <p id="validity-unavailable" class="note" hidden></p>
-              <div id="validity-content" class="validation-error-overview">
-                <p class="validation-mean">五折驗證猜對 <strong id="validity-accuracy"></strong></p>
-                <p id="validity-baseline" class="report-meta"></p>
-                <ul class="validation-error-bars" id="validity-bands" role="list"></ul>
-                <p class="report-meta">長條為實際有效比例，落在該區間內代表機率可信</p>
-                <details class="report-details">
-                  <summary>查看完整指標</summary>
-                  <div id="validity-metrics" class="report-detail-content"></div>
-                </details>
-              </div>
-            </section>
           </div>
           <p class="report-empty" id="report-status">等待訓練迴歸模型</p>
         </section>
 
         <section id="test-result" class="panel" aria-labelledby="test-result-heading" hidden>
-          <h2 id="test-result-heading">正式模型獨立測試結果</h2>
+          <h2 id="test-result-heading">獨立測試結果</h2>
           <div class="report-content">
-            <p id="test-source" class="report-meta"></p>
-            <p id="test-count" class="report-meta"></p>
+            <p class="report-headline">平均差 <strong id="test-distance"></strong> 格</p>
+            <p id="test-hits" class="report-hits"></p>
             <p id="test-overlap" class="report-meta"></p>
-            <dl class="validation-hits" id="test-hits" aria-label="獨立測試命中率">
-              <div>
-                <dt>猜中格子</dt>
-                <dd><span data-count></span> 球，<strong data-rate></strong></dd>
-              </div>
-              <div>
-                <dt>誤差 1 格以內</dt>
-                <dd><span data-count></span> 球，<strong data-rate></strong></dd>
-              </div>
-            </dl>
             <details class="report-details">
               <summary>查看完整誤差指標</summary>
-              <div id="test-metrics" class="report-detail-content"></div>
+              <div class="report-detail-content">
+                <p id="test-source" class="report-meta"></p>
+                <p id="test-count" class="report-meta"></p>
+                <div id="test-metrics"></div>
+              </div>
             </details>
           </div>
         </section>
@@ -353,8 +316,10 @@
             <button class="action-button" id="predict-button" type="submit" disabled>預測落點</button>
           </form>
           <div id="prediction-result" class="result-box" aria-live="polite" aria-atomic="true">
-            <p class="result-label" id="prediction-label">界內落點估計</p>
+            <p class="result-label" id="prediction-label">預測落在這一格</p>
             <p id="prediction-status">等待訓練迴歸模型</p>
+            <p id="prediction-chance" class="prediction-chance" hidden></p>
+            <p id="prediction-exact" class="prediction-note" hidden></p>
             <p id="prediction-validity" class="prediction-validity" hidden></p>
             <p id="prediction-measured" class="prediction-note" hidden></p>
             <p id="prediction-reliability" class="prediction-note" hidden></p>
@@ -365,15 +330,16 @@
           <h2 id="prediction-heatmap-heading">預測落點熱圖</h2>
           <figure class="result-box prediction-heatmap">
             <div id="prediction-heatmap-grid" role="img"
-              aria-label="Player A 視角。中央五乘五格為有效落點，X 往下增加，Y 往右增加，左上是（1，1），右下是（5，5）。外圈為界外示意。">
+              aria-label="球員 A 視角，上方是球網。中央五乘五格為有效落點，X 往下增加，Y 往右增加，左上是（1，1），右下是（5，5）。外圈為界外示意。">
               <span id="prediction-heatmap-marker" hidden></span>
             </div>
-            <figcaption class="field-help">越亮越接近預測落點，外圈為界外</figcaption>
+            <figcaption class="field-help">數字是有效球落在那一格的機率，越亮越高，5% 以下不寫。圓圈是預測落點，亮框是猜的那一格，外圈是界外</figcaption>
           </figure>
         </section>
 
         <section class="panel" id="measurement" aria-labelledby="measurement-heading">
-          <h2 id="measurement-heading">實測落點</h2>
+          <h2 id="measurement-heading">和實測比對</h2>
+          <p class="field-help">填入實際落點，看預測差多少（只在這裡比對，不會存檔）</p>
           <div class="measurement-fields">
             <label class="field" for="measured-status">
               <span class="field-label">實測結果 <small>選填</small></span>
@@ -387,11 +353,11 @@
             </label>
             <fieldset id="measured-coordinates" class="parameters" aria-label="實測座標" hidden disabled>
               <label class="field">
-                <span class="field-label">實測 X <small>1–5</small></span>
+                <span class="field-label">實測 X 前後 <small>1–5</small></span>
                 <input name="x" type="number" min="1" max="5" step="1" inputmode="numeric" required>
               </label>
               <label class="field">
-                <span class="field-label">實測 Y <small>1–5</small></span>
+                <span class="field-label">實測 Y 左右 <small>1–5</small></span>
                 <input name="y" type="number" min="1" max="5" step="1" inputmode="numeric" required>
               </label>
             </fieldset>
