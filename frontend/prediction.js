@@ -136,6 +136,7 @@ function renderPredictionHeatmap(prediction) {
   const target = prediction && predictedCell(prediction);
   const chances = prediction?.cell_probabilities;
   const highest = chances ? Math.max(...chances.flat()) : 1;
+  byId("prediction-court").classList.toggle("is-lit", Boolean(prediction));
   for (const axis of ["x", "y"]) {
     heatmapAxes[axis].forEach((label, index) => label.classList.toggle("is-active", target?.[axis] === index + 1));
   }
@@ -191,6 +192,7 @@ function renderPredictionAnswer(result) {
   const landing = formatLanding(cell.x, cell.y);
   const unlikely = validityLevel(result.valid_probability) === "unlikely";
   showStatus("prediction-status", unlikely ? "極可能無效" : landing);
+  byId("prediction-place").classList.toggle("is-named", !unlikely);
   byId("prediction-place").replaceChildren(...(unlikely ? ["萬一落在桌上，大約在 " + landing] : [
     make("span", "", make("small", "", "前後"), " " + DEPTH_NAMES[cell.x - 1]),
     make("span", "", make("small", "", "左右"), " " + SIDE_NAMES[cell.y - 1]),
@@ -230,22 +232,35 @@ function renderPredictionMeasured(cells = []) {
 }
 
 // 展開詳細數字前先固定兩個框現在的高度：只有左邊往下長，剛按的那一列和球桌都不會移動。
+const predictionDetails = byId("prediction-details");
 const balancedBoxes = [predictionResult, document.querySelector(".prediction-heatmap")];
 
 function releaseBoxHeights() {
   for (const box of balancedBoxes) box.style.minBlockSize = "";
 }
 
-byId("prediction-details").querySelector("summary").addEventListener("click", () => {
-  if (byId("prediction-details").open) return;
-  const heights = balancedBoxes.map((box) => box.offsetHeight);
-  balancedBoxes.forEach((box, index) => { box.style.minBlockSize = heights[index] + "px"; });
+// 球桌旁邊的詳細數字是不是展開的。由這裡標記，不在 CSS 用 :has() 判斷：那樣頁面上每次有小變動，
+// 瀏覽器都要重算整張落點圖的樣式。
+function markDetailsBeside(open) {
+  byId("prediction-heatmap").classList.toggle("is-beside-details", open && !predictionDetails.hidden);
+}
+
+// 按下的時候還沒開合，所以要的是相反的狀態；其他方式開合的（例如在網頁中搜尋文字）由 toggle 補上。
+predictionDetails.querySelector("summary").addEventListener("click", () => {
+  const opening = !predictionDetails.open;
+  if (opening) {
+    const heights = balancedBoxes.map((box) => box.offsetHeight);
+    balancedBoxes.forEach((box, index) => { box.style.minBlockSize = heights[index] + "px"; });
+  }
+  markDetailsBeside(opening);
 });
+predictionDetails.addEventListener("toggle", () => markDetailsBeside(predictionDetails.open));
 window.addEventListener("resize", releaseBoxHeights);
 
 // 收在「查看詳細數字」裡；可信度取同類預測（測過／沒測過）在訓練資料上的命中率。
 function renderPredictionDetails(result) {
-  byId("prediction-details").hidden = !result;
+  predictionDetails.hidden = !result;
+  markDetailsBeside(predictionDetails.open);
   releaseBoxHeights();
   if (!result) return;
   const facts = [["精確落點", formatLanding(result.x.toFixed(2), result.y.toFixed(2))]];

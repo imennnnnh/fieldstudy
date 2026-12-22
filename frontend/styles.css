@@ -253,7 +253,7 @@ body::after {
   .bottom-navigation.has-lens::before { border-radius: inherit; }
 
   .site-header.is-scrolled .header-plate::before,
-  .shell:has(.site-header.is-scrolled) ~ .bottom-navigation.has-lens::before { opacity: 0; }
+  .bottom-navigation.has-lens.is-scrolled::before { opacity: 0; }
 
   .header-plate::after, .bottom-navigation::after {
     content: "";
@@ -285,6 +285,8 @@ body::after {
 }
 
 main {
+  /* 裡面的 cqi 都以頁面的寬度為準。 */
+  container-type: inline-size;
   position: relative;
   min-inline-size: 0;
   padding-block: var(--gap) clamp(3rem, 6vw, 4rem);
@@ -957,7 +959,7 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 .prediction-answer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--text-gap) 1rem; }
 #prediction-place { color: var(--text); font-size: var(--text-md); font-weight: var(--weight-semibold); line-height: 1.5; }
 #prediction-place:empty { display: none; }
-#prediction-place:has(> span) { padding-inline-start: 1rem; border-inline-start: 1px solid var(--control-line); }
+#prediction-place.is-named { padding-inline-start: 1rem; border-inline-start: 1px solid var(--control-line); }
 #prediction-place > span { display: block; }
 #prediction-place small { margin-inline-end: 0.25rem; }
 
@@ -986,9 +988,14 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 
 /* ---- 預測落點熱圖 ---- */
 
-/* 球和數字的大小跟著球桌寬度（cqi）縮放，螢幕再窄也放得進格子。 */
+/* 球和數字的大小跟著框的寬度（--figure-width）縮放，螢幕再窄也放得進格子。
+   寬度從整頁的寬度（cqi）扣掉各層留白算出來。不直接拿框當 container：框在好幾層格線裡面，那樣每改一個數字，
+   瀏覽器都要把整張圖重排十幾次，按下「預測落點」時會卡一下。也不拿頁面本身：它一藏一現就要重算一次。 */
+#prediction-heatmap {
+  --panel-width: 100cqi;
+  --figure-width: calc(var(--panel-width) - 2 * (var(--panel-border-width) + var(--panel-padding) + var(--frame-width) + var(--card-padding)));
+}
 .prediction-heatmap {
-  container-type: inline-size;
   gap: var(--content-gap);
   margin: 0;
   padding: var(--card-padding);
@@ -996,7 +1003,7 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 
 /* 半張球桌：上面是球網，左邊和下面是座標。外觀和訓練頁的落點表同一套：深黑底、每格有框。 */
 #prediction-heatmap-grid {
-  --court-gap: clamp(3px, 1.4cqi, 6px);
+  --court-gap: clamp(3px, var(--figure-width) * 0.014, 6px);
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--text-gap) 0.625rem;
@@ -1056,7 +1063,7 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   place-items: center;
   min-inline-size: 0;
   border-radius: var(--radius-inner);
-  font-size: clamp(0.6875rem, 4.6cqi, 1rem);
+  font-size: clamp(0.6875rem, var(--figure-width) * 0.046, 1rem);
   font-weight: var(--weight-semibold);
 }
 
@@ -1079,7 +1086,7 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 
 .prediction-heatmap-cell.is-predicted {
   box-shadow: 0 0 0 1px var(--text);
-  font-size: clamp(0.6875rem, 5.2cqi, 1.1875rem);
+  font-size: clamp(0.6875rem, var(--figure-width) * 0.052, 1.1875rem);
   font-weight: var(--weight-bold);
   z-index: 1;
 }
@@ -1088,7 +1095,7 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 .prediction-ball {
   display: inline-block;
   flex: none;
-  inline-size: clamp(0.5rem, 4.2cqi, 0.9375rem);
+  inline-size: clamp(0.5rem, var(--figure-width) * 0.042, 0.9375rem);
   aspect-ratio: 1;
   border: 2px solid var(--control);
   border-radius: 50%;
@@ -1116,7 +1123,7 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 
 @media (prefers-reduced-motion: no-preference) {
   /* 等球碰到桌面，格子才亮。 */
-  .prediction-court:has(.is-predicted) .prediction-heatmap-cell {
+  .prediction-court.is-lit .prediction-heatmap-cell {
     transition: background-color var(--press-release) 290ms, box-shadow var(--press-release) 290ms;
   }
 }
@@ -1144,8 +1151,8 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   border-radius: 999px;
   background: linear-gradient(to right, var(--control), var(--heatmap-peak));
 }
-/* 圖窄的時候圖例靠近一點，三個說明才排得進同一行。 */
-@container (width < 19rem) {
+/* 圖窄的時候圖例靠近一點，三個說明才排得進同一行。頁寬 23.75rem 時，扣掉留白後的圖寬是 19rem。 */
+@container (width < 23.75rem) {
   .prediction-legend { column-gap: 0.875rem; }
   .prediction-ramp { inline-size: 2rem; }
 }
@@ -1550,15 +1557,6 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   line-height: 1.25;
 }
 
-@container (min-width: 30rem) {
-  .landing-coverage > div {
-    display: flex;
-    align-items: baseline;
-    justify-content: center;
-    gap: var(--label-gap);
-  }
-}
-
 /* 表格最外圈也會多一道格距，用負邊距收掉，格子才會和上下的文字切齊。 */
 #landing-grid {
   --cell-gap-x: clamp(3px, 0.5vw + 1px, 7px);
@@ -1822,7 +1820,11 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   #prediction-view { grid-template-columns: minmax(21.5rem, 1fr) minmax(0, 33rem); align-items: stretch; }
   #measurement { grid-column: 1 / -1; }
   #prediction { grid-template-rows: auto auto minmax(0, 1fr); }
-  #prediction-heatmap { grid-template-rows: auto minmax(0, 1fr); }
+  #prediction-heatmap {
+    /* 和上面第二欄的寬度一樣：最多 33rem，左欄至少留 21.5rem。 */
+    --panel-width: min(33rem, 100cqi - var(--gap) - 21.5rem);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
   #prediction-result[data-state="ready"] { align-content: space-between; }
   .prediction-heatmap { align-content: space-evenly; }
 
@@ -1831,7 +1833,7 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   #prediction-result:not([data-state="ready"]) .prediction-answer { place-content: center; text-align: center; }
 
   /* 展開詳細數字時只有左邊變長，球桌維持原本的高度；收合時等左邊縮完再恢復等高。 */
-  #prediction-view:has(#prediction-details[open]:not([hidden])) #prediction-heatmap { align-self: start; transition: none; }
+  #prediction-heatmap.is-beside-details { align-self: start; transition: none; }
   @media (prefers-reduced-motion: no-preference) {
     #prediction-heatmap { transition: align-self calc(var(--motion-expand) + 50ms) step-end allow-discrete; }
   }

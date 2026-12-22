@@ -55,15 +55,19 @@ const motionTokens = {
   spatial: ["--motion-spatial-fast", "--motion-ease-spatial", 350, "cubic-bezier(0.27, 1.06, 0.18, 1)"],
 };
 
+// Read from the stylesheet once: asking for a style in the middle of a change makes the browser work out the
+// whole page's styles there and then, and once more when the frame is drawn.
+const readTokens = new Map();
+
 function motionToken(name) {
+  if (readTokens.has(name)) return readTokens.get(name);
   const [durationName, easingName, fallbackDuration, fallbackEasing] = motionTokens[name];
   const styles = getComputedStyle(document.documentElement);
   const duration = parseFloat(styles.getPropertyValue(durationName));
   const easing = styles.getPropertyValue(easingName).trim();
-  return {
-    duration: Number.isFinite(duration) && duration >= 0 ? duration : fallbackDuration,
-    easing: easing || fallbackEasing,
-  };
+  if (!(duration >= 0) || !easing) return { duration: fallbackDuration, easing: fallbackEasing };
+  readTokens.set(name, { duration, easing });
+  return readTokens.get(name);
 }
 const runningAnimations = new Set();
 
