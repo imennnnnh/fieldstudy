@@ -14,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers, UploadFile
 from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
@@ -37,6 +38,9 @@ ACTIVE_STATUSES = {"uploading", "running"}
 SITE_TABLE_ERROR = "訓練完成，但網站的表沒有更新。請再按一次「用已保存的檔案重新訓練」。"
 TRAINING_FILES_ERROR = "無法載入已保存的訓練檔案，請查看後端終端機訊息。"
 NO_STORE = {"Cache-Control": "no-store"}
+# 只接受用這些網址連進來：這台電腦自己，以及手機用的 Tailscale。
+# 惡意網站可以把自己的網址指到這台電腦，假裝是系統的網頁；但網址仍是它自己的，所以會被擋下。
+ALLOWED_HOSTS = ("127.0.0.1", "localhost", "*.ts.net")
 
 
 def update_job(state, status, phase, message, **details):
@@ -118,7 +122,10 @@ def create_app(data_dir=ROOT / "data", site_data=None):
             Mount("/site/data", app=StaticFiles(directory=SITE_DATA, check_dir=False)),
         ],
         lifespan=lifespan,
-        middleware=[Middleware(SameSiteWrites)],
+        middleware=[
+            Middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS, www_redirect=False),
+            Middleware(SameSiteWrites),
+        ],
         exception_handlers={HTTPException: http_error},
     )
 
