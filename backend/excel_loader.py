@@ -82,6 +82,11 @@ def parse_integer(value, label, maximum):
     return int(number)
 
 
+def is_valid(landing):
+    """有效球：X、Y 都落在對方桌面的第 1～5 格；無效球的座標記為 (0, 0)。"""
+    return all(1 <= coordinate <= 5 for coordinate in landing)
+
+
 def is_blank(value):
     """判斷 Excel 儲存格是否為空值或純空白字串。"""
     return value is None or isinstance(value, str) and not value.strip()

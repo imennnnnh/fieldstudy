@@ -17,13 +17,14 @@ from starlette.responses import FileResponse, JSONResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from .evaluation import evaluate_test_workbook
+from .evaluation import cell_probabilities, evaluate_test_workbook, hit_rates
 from .excel_loader import PARAMETERS, DataError, ExcelSource, parse_integer, read_excel
+from .models import predict_axis, valid_probability
 from .storage import (
     HONEST_SEEN_EVALUATION_VERSION, clear_training_files, load_latest, load_training_files, publish, read_json,
     stage_training_files, write_json,
 )
-from .training import TrainingError, train, valid_probability
+from .training import TrainingError, train
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -31,6 +32,7 @@ FRONTEND = ROOT / "frontend"
 LOGGER = logging.getLogger(__name__)
 ACTIVE_STATUSES = {"uploading", "running"}
 TRAINING_FILES_ERROR = "無法載入已保存的訓練檔案，請查看後端終端機訊息。"
+NO_STORE = {"Cache-Control": "no-store"}
 
 
 def update_job(state, status, phase, message, **details):
@@ -139,8 +141,19 @@ def job_payload(state):
     }
 
 
+def excel_uploads(files, too_few):
+    """檢查上傳內容都是 .xlsx，回傳（檔名, 內容）；數量不足時以 too_few 說明。"""
+    if not files or any(not isinstance(file, UploadFile) or not file.filename for file in files):
+        raise HTTPException(400, too_few)
+    uploads = [(PureWindowsPath(file.filename).name, file.file) for file in files]
+    for filename, _ in uploads:
+        if Path(filename).suffix.lower() != ".xlsx":
+            raise HTTPException(400, f"「{filename}」須為 .xlsx 檔案。")
+    return uploads
+
+
 async def start_training(request):
-    """接收新增的訓練檔案，與已保存的資料一起重新訓練。"""
+    """接收新增的訓練檔案，與已保存的資料一起重新訓練；沒有附檔案時，直接用已保存的資料重新訓練。"""
     state = request.app.state
     if state.job["status"] in ACTIVE_STATUSES:
         raise HTTPException(409, "已有訓練進行中")
@@ -154,17 +167,14 @@ async def start_training(request):
     try:
         async with request.form(max_files=float("inf"), max_fields=0) as form:
             files = form.getlist("files")
-            if not files or any(
-                not isinstance(file, UploadFile) or not file.filename for file in files
-            ):
-                raise HTTPException(400, "請至少上傳一份訓練用 .xlsx 檔案。")
-            uploads = [(PureWindowsPath(file.filename).name, file.file) for file in files]
-            for filename, _ in uploads:
-                if Path(filename).suffix.lower() != ".xlsx":
-                    raise HTTPException(400, f"「{filename}」須為 .xlsx 檔案。")
+            uploads = []
+            if files or not state.training_files:
+                uploads = excel_uploads(files, "請至少上傳一份訓練用 .xlsx 檔案。")
             training_files, sources, new_filenames = await run_in_threadpool(
                 stage_training_files, state.data_dir, run_id, state.training_files, uploads,
             )
+            if not sources:
+                raise HTTPException(400, "已保存的訓練檔案都找不到了，請重新上傳。")
     except HTTPException as error:
         update_job(state, "failed", "uploading", error.detail)
         raise
@@ -177,7 +187,7 @@ async def start_training(request):
         update_job(state, "failed", "uploading", message)
         raise HTTPException(500, message) from error
 
-    if not new_filenames:
+    if uploads and not new_filenames:
         state.job = previous_job
         persist_job(state)
         raise HTTPException(409, "沒有新增的訓練檔案")
@@ -223,7 +233,7 @@ async def train_in_background(state, run_id, sources, training_files):
 
 async def training_status(request):
     """提供前端輪詢所需的訓練狀態。"""
-    return JSONResponse(job_payload(request.app.state), headers={"Cache-Control": "no-store"})
+    return JSONResponse(job_payload(request.app.state), headers=NO_STORE)
 
 
 async def reset_training_files(request):
@@ -237,7 +247,7 @@ async def reset_training_files(request):
         LOGGER.exception("Could not clear the saved training files")
         raise HTTPException(500, "無法清除訓練資料，請查看後端終端機訊息。") from error
     state.training_files = []
-    return JSONResponse(job_payload(state), headers={"Cache-Control": "no-store"})
+    return JSONResponse(job_payload(state), headers=NO_STORE)
 
 
 async def latest_report(request):
@@ -245,7 +255,7 @@ async def latest_report(request):
     published = request.app.state.published
     if published is None:
         raise HTTPException(404, "請先完成訓練")
-    return JSONResponse(published.report, headers={"Cache-Control": "no-store"})
+    return JSONResponse(published.report, headers=NO_STORE)
 
 
 async def evaluate_model(request):
@@ -257,14 +267,8 @@ async def evaluate_model(request):
 
     try:
         async with request.form(max_files=1, max_fields=0) as form:
-            files = form.getlist("files")
-            if len(files) != 1 or not isinstance(files[0], UploadFile) or not files[0].filename:
-                raise HTTPException(400, "請上傳一份測試用 .xlsx 檔案。")
-            file = files[0]
-            filename = PureWindowsPath(file.filename).name
-            if Path(filename).suffix.lower() != ".xlsx":
-                raise HTTPException(400, f"「{filename}」須為 .xlsx 檔案。")
-            source = ExcelSource(1, filename, file.file)
+            (filename, stream), = excel_uploads(form.getlist("files"), "請上傳一份測試用 .xlsx 檔案。")
+            source = ExcelSource(1, filename, stream)
             result = await run_in_threadpool(evaluate_test_workbook, published, source)
     except DataError as error:
         if state.published is not published:
@@ -280,7 +284,7 @@ async def evaluate_model(request):
 
     if state.published is not published:
         raise HTTPException(409, "正式模型已更新，請重新執行獨立測試。")
-    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+    return JSONResponse(result, headers=NO_STORE)
 
 
 def reliability(report, measured):
@@ -291,26 +295,19 @@ def reliability(report, measured):
             return None
         return report.get("seen_evaluation")
     evaluation, hits = report.get("evaluation"), report.get("validation_hits")
-    if not evaluation or not hits:
-        return None
-    balls = evaluation["balls"]
-    return {
-        "balls": balls,
-        "same_cell": hits["same_cell"] / balls,
-        "within_one": hits["within_one"] / balls,
-        "mean_distance": evaluation["mean_distance"],
-    }
+    return hit_rates(hits, evaluation) if evaluation and hits else None
 
 
 def predict(published, parameters):
-    """以正式 X、Y 模型產生單球預測；附上有效球機率、這組參數的實測落點及預測可信度。"""
-    x, y = (float(published.models[axis].predict([parameters])[0]) for axis in "xy")
+    """以正式 X、Y 模型產生單球預測；附上每格機率、有效球機率、這組參數的實測落點及預測可信度。"""
+    x, y = (float(predict_axis(published.models[axis], [parameters])[0]) for axis in "xy")
     validity_model = published.models.get("valid")
     probability = None if validity_model is None else float(valid_probability(validity_model, [parameters])[0])
     landings = published.measured.get(parameters, [])
     cells = Counter(landings).most_common()
     return {
         "run_id": published.run_id, "x": x, "y": y, "valid_probability": probability,
+        "cell_probabilities": cell_probabilities(x, y, published.spreads) if published.spreads else None,
         "measured": [{"x": cell[0], "y": cell[1], "balls": balls} for cell, balls in cells],
         "reliability": reliability(published.report, bool(landings)),
     }
