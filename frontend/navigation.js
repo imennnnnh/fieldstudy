@@ -4,6 +4,7 @@
 
 const siteHeader = document.querySelector(".site-header");
 const brand = byId("home-link");
+const pageArea = byId("top");
 const navigation = byId("site-navigation");
 const bottomNavigation = byId("bottom-navigation");
 const wideLayout = window.matchMedia("(min-width: 46rem)");
@@ -29,6 +30,9 @@ function motionToken(name) {
 const runningAnimations = new Set();
 let activeView = null;
 let viewExit = null;
+// While the pages move along with the navigation lens: that lens, where the pages start in main, how far
+// they slide, how fast they fade, and the page about to open once the lens is on its way. Otherwise null.
+let pageTurn = null;
 const views = [
   {
     id: "training-view", link: byId("training-link"), mobileLink: byId("mobile-training-link"),
@@ -90,23 +94,150 @@ function markCurrentLinks(view) {
 
 function showView(view, moveFocus = false) {
   const changed = activeView !== view;
+  const turning = Boolean(pageTurn);
   if (changed && activeView?.id === "prediction-view") {
     byId(activeView.id).style.removeProperty("padding-block-end");
   }
   activeView = view;
-  for (const item of views) byId(item.id).hidden = item !== view;
+  for (const item of views) byId(item.id).hidden = item !== view && !turning;
   markCurrentLinks(view);
   if (moveFocus) {
     window.scrollTo(0, 0);
     view.heading.focus({ preventScroll: true });
-    if (changed) reveal(byId(view.id), { distance: 0, scale: 0.98 });
+    if (changed && !turning) reveal(byId(view.id), { distance: 0, scale: 0.98 });
   }
+}
+
+// Turning the page by hand: while the lens is held or on its way back, the pages slide along with it, and
+// sliding back brings the first one back. They have a spring of their own that heads for the same place as the
+// lens but more gently, so a whole screen moves softly and a shaky finger doesn't shake it.
+// They move a whole screen the way the lens does, like turning a page: side by side along the bottom bar, one
+// below the other beside the side menu. So their text never overlaps and the screen never goes dark in between,
+// which would flicker when someone goes back and forth in a hurry.
+// Both are laid out once, at the press, while nothing moves yet; after that only transform and opacity change.
+const pageResponse = { held: 0.2, released: 0.46 };
+// How long after letting go the page really opens, in ms. Until then another press can still take it back.
+const pageLandingDelay = 200;
+// Room between the pages when one is below the other, in px, for the edge the lower one has in styles.css.
+const pageEdge = 80;
+function startPageTurn(lens) {
+  finishViewExit();
+  finishPageLanding();
+  const page = byId(activeView.id);
+  for (const view of views) stopAnimations(byId(view.id));
+  pageArea.classList.add("is-turning");
+  // The lower page starts higher up when it is scrolled, so it has that much further to go to be out of sight.
+  const scrolled = activeView === views[0] ? 0 : window.scrollY;
+  const shift = lens.axis === "x" ? pageArea.clientWidth : window.innerHeight + pageEdge + scrolled;
+  pageTurn = { lens, start: page.offsetTop, shift, landing: null };
+  // The other page shows its top, wherever the open one is scrolled to.
+  stackPages(activeView, window.scrollY);
+  followPageTurn(lens);
+}
+
+// One page stays in the flow; the other lies over it, offset so that it looks right at this scroll position.
+function stackPages(inFlow, offset) {
+  for (const view of views) {
+    const page = byId(view.id);
+    const beside = view !== inFlow;
+    page.hidden = false;
+    page.classList.toggle("is-beside", beside);
+    page.style.top = beside ? pageTurn.start + offset + "px" : "";
+  }
+}
+
+function pageLook({ axis, span }, index, position) {
+  const away = Math.min(Math.max(position / span, 0), 1) * (views.length - 1) - index;
+  const slide = (-away * pageTurn.shift).toFixed(2) + "px";
+  if (axis === "x") return { transform: `translate(${slide}, 0)`, opacity: (1 - 0.3 * Math.abs(away)).toFixed(4) };
+  // The lower page covers the rest of the one above it, so neither may be seen through.
+  return { transform: `translate(0, ${slide})`, opacity: 1 };
+}
+
+// While held: called for every frame of the lens.
+function followPageTurn(lens) {
+  if (pageTurn?.lens !== lens) return;
+  const position = lens.springs.page.value;
+  views.forEach((view, index) => Object.assign(byId(view.id).style, pageLook(lens, index, position)));
+}
+
+// Released on a page. Opening it changes the address and lays the page out again, and either would hold up the
+// very frame in which the lens lets go. So the motion is handed to the compositor first, and the page opens a
+// moment into it.
+function landPageTurn(view, lens) {
+  if (!pageTurn) startPageTurn(lens);
+  finishPageLanding();
+  pageTurn.landing = { view, timer: setTimeout(finishPageLanding, pageLandingDelay) };
+  markCurrentLinks(view);
+}
+
+function finishPageLanding() {
+  if (!pageTurn?.landing) return;
+  const { view, timer } = pageTurn.landing;
+  pageTurn.landing = null;
+  clearTimeout(timer);
+  updateAddress(view);
+  // The page goes back to its top, so the one that leaves is moved up by as much to stay where it was.
+  stackPages(view, -window.scrollY);
+  showView(view, true);
+}
+
+// Pressed again before the page had opened: it never does, so tapping back and forth in a hurry neither fills
+// the browser's history nor sends the page that comes back to its top. Tells whether a page was taken back.
+function cancelPageLanding() {
+  if (!pageTurn?.landing) return false;
+  const { view, timer } = pageTurn.landing;
+  pageTurn.landing = null;
+  clearTimeout(timer);
+  markCurrentLinks(activeView);
+  return view !== activeView;
+}
+
+function finishPageTurn() {
+  finishPageLanding();
+  if (!pageTurn) return;
+  pageTurn = null;
+  pageArea.classList.remove("is-turning");
+  for (const view of views) {
+    const page = byId(view.id);
+    page.hidden = view !== activeView;
+    page.classList.remove("is-beside");
+    for (const name of ["top", "transform", "opacity"]) page.style.removeProperty(name);
+  }
+  prepareHiddenPage();
+}
+
+// The page that isn't open stays laid out out of sight (see .workspace[hidden] in styles.css), so opening it
+// doesn't have to wait for that. Whatever has changed in it is worked out while the browser has nothing to do.
+let preparing = 0;
+const whenIdle = window.requestIdleCallback ?? ((work) => setTimeout(work, 200));
+function prepareHiddenPage() {
+  if (preparing) return;
+  preparing = whenIdle(() => {
+    preparing = 0;
+    // Asking for a size is what makes the browser lay it out.
+    for (const view of views) if (view !== activeView) void view.heading.offsetHeight;
+  });
+}
+window.addEventListener("resize", prepareHiddenPage);
+
+function finishViewExit() {
+  if (!viewExit) return;
+  const { animation, timer, view } = viewExit;
+  viewExit = null;
+  clearTimeout(timer);
+  animation.cancel();
+  showView(view, true);
 }
 
 // "Fade through" between top-level destinations: the old page fades out quickly, then the
 // new page fades in. The navigation indicator moves immediately. Changing your mind halfway
-// carries on from the opacity on screen instead of jumping to the start.
+// carries on from the opacity on screen instead of jumping to the start. This is for the keyboard, the
+// title and the browser's back button; pages opened with the lens turn along with it instead.
 function goToView(view) {
+  // Going elsewhere before the page let go on has opened: it must not open, or change the address, after all.
+  if (pageTurn?.landing && pageTurn.landing.view !== view) cancelPageLanding();
+  finishPageTurn();
   const outgoing = byId(activeView.id);
   const opacity = canAnimate(outgoing) ? Number(getComputedStyle(outgoing).opacity) : 1;
   if (viewExit) {
@@ -126,21 +257,25 @@ function goToView(view) {
     return;
   }
   // A timer, not the animation's finish event, so the page still switches if frames are throttled.
-  const timer = setTimeout(() => {
-    viewExit = null;
-    animation.cancel();
-    showView(view, true);
-  }, motionToken("exit").duration);
-  viewExit = { animation, timer };
+  const timer = setTimeout(finishViewExit, motionToken("exit").duration);
+  viewExit = { animation, timer, view };
 }
 
 function viewFromLocation() {
   return views.find((view) => window.location.hash === "#" + view.id) ?? views[0];
 }
 
-function openView(view) {
+function updateAddress(view) {
   const hash = "#" + view.id;
   if (window.location.hash !== hash) window.history.pushState(null, "", hash);
+}
+
+function openView(view, lens = null) {
+  if (lens && canAnimate(lens.nav) && (pageTurn || view !== activeView)) {
+    landPageTurn(view, lens);
+    return;
+  }
+  updateAddress(view);
   goToView(view);
 }
 
@@ -175,10 +310,12 @@ lensDefs.setAttribute("aria-hidden", "true");
 lensDefs.setAttribute("focusable", "false");
 document.body.append(lensDefs);
 const lensNavs = [];
-// How far a held lens grows, in px, along and across its bar.
-// The same on both, so a held lens stands out of its bar by the same amount on every side.
-const lensGrow = { x: [24, 24], y: [20, 20] };
-const lensMaxStretch = 0.18;
+// How much wider and taller a held lens gets, in px: 4px on every side, so it stays inside the bottom bar
+// and off the other label. Any higher and a quick tap looks like a hop.
+const lensGrow = 8;
+const lensMaxStretch = 0.05;
+// How far a pointer may wander, in px, and still count as a tap.
+const lensSlop = 6;
 let lensClickGuardUntil = 0;
 
 // response: roughly how long the spring takes, in seconds; damping: 1 stops without overshooting;
@@ -223,9 +360,8 @@ function finishSprings(state) {
 }
 
 // The scale a held lens reaches on each axis, before any stretch from moving it.
-function liftScale(axis, width, height) {
-  const [along, across] = lensGrow[axis];
-  return axis === "x" ? [1 + along / width, 1 + across / height] : [1 + across / width, 1 + along / height];
+function liftScale(width, height) {
+  return [1 + lensGrow / width, 1 + lensGrow / height];
 }
 
 // A displacement field for the held lens: zero in the middle and, along a convex rim, pulling inward,
@@ -236,7 +372,8 @@ function lensField(w, h) {
   const r = Math.min(w, h) / 2;
   const short = Math.min(w, h);
   const bezel = short * 0.44;
-  const bend = short * 0.26;
+  // Kept to about half of what the rim can take: nearer to it, letters smear into bars.
+  const bend = short * 0.13;
   const margin = Math.ceil(bend) + 6;
   const fieldW = Math.ceil(w) + margin * 2;
   const fieldH = Math.ceil(h) + margin * 2;
@@ -357,12 +494,14 @@ function measureLens(state) {
 
   const [first, second] = state.rects;
   state.axis = Math.abs(second.y - first.y) > Math.abs(second.x - first.x) ? "y" : "x";
-  const [liftX, liftY] = liftScale(state.axis, first.w, first.h);
+  const [liftX, liftY] = liftScale(first.w, first.h);
   const held = { w: first.w * liftX, h: first.h * liftY };
   state.lift = [liftX, liftY];
   state.held = held;
   // The cutout has to reach every label from either end of the bar, also while it is scaled down.
   const span = state.rects.at(-1)[state.axis] - first[state.axis];
+  state.span = span;
+  state.length = state.axis === "x" ? first.w : first.h;
   const reach = (size, travel, lift) => ((travel + size / 2 + 6) * lift * (1 + lensMaxStretch)).toFixed(2) + "px";
   const properties = {
     "--lens-x": first.x + first.w / 2 + "px", "--lens-y": first.y + first.h / 2 + "px",
@@ -395,26 +534,36 @@ function measureLens(state) {
 
 // What every layer looks like for one set of spring values, in the order of state.layers. The copies
 // undo the movement and scale of the layer around them, so they stay lined up with the real labels.
-function lensLooks(state, { position, size, fade, stretch }) {
+// One spring drives both the size and the change from well to glass, and the well grows and shrinks with
+// the lens, so on screen it is one shape all the way, never a small one showing up inside a large one.
+// The labels never fade: while the lens is up the copies stand in for the real ones, so there is only
+// ever one of each to see.
+function lensLooks(state, { position, size, stretch }) {
   const [liftX, liftY] = state.lift;
-  const [x, y] = state.axis === "x" ? [position, 0] : [0, position];
+  // Whatever the springs do, the lens stops at the first and last page, and a stretched one is held back
+  // by what the stretch adds, so it never sticks out of its bar.
+  const extra = (state.length + lensGrow * size) * Math.max(stretch - 1, 0) / 2;
+  const place = Math.min(Math.max(position, extra), state.span - extra);
+  const [x, y] = state.axis === "x" ? [place, 0] : [0, place];
   const thin = 1 / Math.sqrt(stretch);
   const [along, across] = state.axis === "x" ? [stretch, thin] : [thin, stretch];
   const sx = (1 + (liftX - 1) * size) / liftX * along;
   const sy = (1 + (liftY - 1) * size) / liftY * across;
-  const lift = Math.min(Math.max(fade, 0), 1);
+  const lift = Math.min(Math.max(size, 0), 1);
+  // Halfway up, both the well and the glass are fully there, so the shape never thins out on the way.
+  const glass = Math.min(lift * 2, 1).toFixed(4);
+  const solid = Math.min((1 - lift) * 2, 1).toFixed(4);
   const move = `translate(${x.toFixed(3)}px, ${y.toFixed(3)}px)`;
+  const well = `${move} scale(${(sx * liftX).toFixed(5)}, ${(sy * liftY).toFixed(5)})`;
   const lens = `${move} scale(${sx.toFixed(5)}, ${sy.toFixed(5)})`;
   const undo = `scale(${(1 / sx).toFixed(5)}, ${(1 / sy).toFixed(5)}) translate(${(-x).toFixed(3)}px, ${(-y).toFixed(3)}px)`;
-  const label = { opacity: (1 - lift).toFixed(4) };
   return [
-    { transform: move, opacity: (1 - lift).toFixed(4) },
-    { transform: lens, opacity: lift.toFixed(4) },
+    { transform: well, opacity: solid },
+    { transform: lens },
     { transform: undo },
-    // In place early and gone late, so the labels outside the lens never dim while the real ones fade.
-    { transform: lens, opacity: Math.min(lift * 4, 1).toFixed(4) },
+    { transform: lens },
     { transform: undo },
-    ...state.links.map(() => label),
+    { transform: lens, opacity: glass },
   ];
 }
 
@@ -426,14 +575,17 @@ function drawLens(state) {
   state.layers.forEach((layer, index) => Object.assign(layer.style, looks[index]));
 }
 
-// Stops whatever is moving the lens and leaves the springs at the position and speed it had.
+// Stops whatever is moving the lens and leaves the springs at the position and speed it had. Returns the
+// time they were last worked out for, or null if nothing was moving.
 function catchLens(state) {
   cancelAnimationFrame(state.frame);
+  const time = state.frame ? state.time : null;
   state.frame = 0;
-  if (!state.playing) return;
+  if (!state.playing) return time;
   advanceSprings(state, (state.playing[0].currentTime ?? 0) / 1000);
   for (const animation of state.playing) animation.cancel();
   state.playing = null;
+  return document.timeline.currentTime;
 }
 
 // Straight to where the springs are heading, without motion.
@@ -441,7 +593,9 @@ function placeLens(state) {
   catchLens(state);
   finishSprings(state);
   drawLens(state);
-  if (!state.drag) state.nav.classList.remove("is-lensing");
+  if (state.drag) return;
+  state.nav.classList.remove("is-lensing");
+  if (pageTurn?.lens === state) finishPageTurn();
 }
 
 // While held: one step per frame, and no frames at all once everything has come to rest.
@@ -452,40 +606,58 @@ function followSprings(state) {
   }
   if (state.frame) return;
   let last = performance.now();
+  state.time = null;
   const step = (now) => {
+    state.time = now;
     advanceSprings(state, Math.min(Math.max(now - last, 0), 64) / 1000);
     last = Math.max(now, last);
     const moving = Object.values(state.springs).some((spring) => !springResting(spring, spring));
     if (!moving) finishSprings(state);
     drawLens(state);
+    followPageTurn(state);
     state.frame = moving ? requestAnimationFrame(step) : 0;
   };
   state.frame = requestAnimationFrame(step);
 }
 
-// Released: the whole way back is worked out now and played by the compositor.
-function playLens(state) {
+// Released: the whole way back, of the lens and of the pages that turn along with it, is worked out now and
+// played by the compositor. startTime is what catchLens
+// returned: counting from it, the lens carries straight on instead of standing still for the frame or two
+// the browser needs to start an animation.
+function playLens(state, startTime) {
   const { nav, springs } = state;
-  const looks = [];
+  const frames = [];
   const list = Object.values(springs);
   const animated = canAnimate(nav);
   for (let frame = 0; animated && frame < 90; frame += 1) {
     const seconds = frame / 60;
     if (list.every((spring) => springResting(spring, springAt(spring, seconds)))) break;
-    looks.push(lensLooks(state, springValues(springs, seconds)));
+    frames.push(springValues(springs, seconds));
   }
-  if (!looks.length) {
+  if (!frames.length) {
     placeLens(state);
     return;
   }
-  looks.push(lensLooks(state, Object.fromEntries(Object.entries(springs).map(([name, { target }]) => [name, target]))));
+  frames.push(Object.fromEntries(Object.entries(springs).map(([name, { target }]) => [name, target])));
+  const looks = frames.map((values) => lensLooks(state, values));
   // With no lens on show, only the well has to slide.
   const layers = nav.classList.contains("is-lensing") ? state.layers : state.layers.slice(0, 1);
-  const duration = (looks.length - 1) * 1000 / 60;
+  const tracks = layers.map((layer, index) => [layer, looks.map((look) => look[index])]);
+  if (pageTurn?.lens === state) {
+    views.forEach((view, index) => {
+      tracks.push([byId(view.id), frames.map(({ page }) => pageLook(state, index, page))]);
+    });
+  }
+  const duration = (frames.length - 1) * 1000 / 60;
   // The layers already carry their final look underneath, so nothing jumps when the animations end.
   state.layers.forEach((layer, index) => Object.assign(layer.style, looks.at(-1)[index]));
+  for (const [element, keyframes] of tracks) Object.assign(element.style, keyframes.at(-1));
   try {
-    state.playing = layers.map((layer, index) => layer.animate(looks.map((look) => look[index]), { duration }));
+    state.playing = tracks.map(([element, keyframes]) => {
+      const animation = element.animate(keyframes, { duration });
+      if (startTime !== null) animation.startTime = startTime;
+      return animation;
+    });
   } catch (error) {
     console.warn("略過動畫：", error);
     placeLens(state);
@@ -494,20 +666,42 @@ function playLens(state) {
   state.playing[0].addEventListener("finish", () => placeLens(state));
 }
 
+// The faster someone goes back and forth, sliding or tapping, the faster the pages follow, so that every turn
+// really gets there. Notes when the lens turned round, and how long after the time before.
+function noteTurn({ rhythm, span }, along, time) {
+  const step = along - rhythm.furthest;
+  if (step * rhythm.direction > 0) {
+    rhythm.furthest = along;
+  } else if (Math.abs(step) > span / 4) {
+    Object.assign(rhythm, { furthest: along, direction: Math.sign(step), time, took: time - rhythm.time });
+  }
+}
+
+// Sends the page after the lens: at the usual pace, unless the turns come quicker than that.
+function sendPage({ rhythm, springs: { page } }, along, response) {
+  const turn = Math.max(rhythm.took, performance.now() - rhythm.time) / 1000;
+  page.target = along;
+  page.omega = 2 * Math.PI / Math.min(response, Math.max(turn * 1.3, 0.1));
+}
+
 function restLens(state) {
   if (state.drag || (!state.rects && !measureLens(state))) return;
   const index = Math.max(0, state.links.findIndex((link) => link.hasAttribute("aria-current")));
   const target = state.rects[index][state.axis] - state.rects[0][state.axis];
-  const { position, size, fade, stretch } = state.springs;
+  const { position, page, size, stretch } = state.springs;
   if (state.playing && position.target === target && size.target === 0) return;
-  catchLens(state);
+  const startTime = catchLens(state);
   position.target = target;
+  sendPage(state, target, pageResponse.released);
+  // Gentler from here on, but no slower than the page is already going, or it would shoot past.
+  const left = target - page.value;
+  const pace = page.velocity * Math.sign(left) / Math.max(Math.abs(left), 1);
+  page.omega = Math.max(page.omega, pace);
   size.target = 0;
-  fade.target = 0;
   stretch.target = 1;
   // A bar that has just appeared starts on its page instead of sliding in from the corner.
   if (!state.placed) placeLens(state);
-  else playLens(state);
+  else playLens(state, startTime);
   state.placed = true;
 }
 
@@ -517,24 +711,33 @@ function followLens(state, event) {
   const pointerX = (event.clientX - state.left) / state.scale;
   const pointerY = (event.clientY - state.top) / state.scale;
   const pointer = axis === "x" ? pointerX : pointerY;
-  const position = Math.min(Math.max(pointer - size / 2, rects[0][axis]), rects.at(-1)[axis]);
+  const under = Math.min(Math.max(pointer - size / 2, rects[0][axis]), rects.at(-1)[axis]);
   let target = 0;
   rects.forEach((rect, index) => {
-    if (Math.abs(rect[axis] - position) < Math.abs(rects[target][axis] - position)) target = index;
+    if (Math.abs(rect[axis] - under) < Math.abs(rects[target][axis] - under)) target = index;
   });
   drag.target = target;
+  // The label that would open stays bright, as it was under the pointer before the press.
+  state.copies[1].forEach((copy, index) => copy.classList.toggle("is-target", index === target));
+  // Until the pointer really moves, the lens sits on the label that was pressed, not on the pointer, so
+  // after a tap there is nothing left to put right.
+  const position = drag.moved ? under : rects[target][axis];
   const along = position - rects[0][axis];
-  if (drag.time === undefined) {
-    // The press: spring over to the pointer from wherever the lens is.
+  if (!drag.following) {
+    // The press, and the start of a slide: spring over from wherever the lens is.
     springs.position.target = along;
+    drag.following = drag.moved;
   } else {
     // From then on the lens moves exactly as far as the pointer does; only what is left of the
-    // way over is still sprung.
-    springs.position.value += along - springs.position.target;
+    // way over is still sprung. Turning back before the lens has caught up must not push it off the end.
+    const moved = springs.position.value + along - springs.position.target;
+    springs.position.value = Math.min(Math.max(moved, 0), state.span);
     springs.position.target = along;
     const speed = (position - drag.position) / Math.max(event.timeStamp - drag.time, 1);
     drag.speed = drag.speed * 0.5 + speed * 0.5;
   }
+  noteTurn(state, along, event.timeStamp);
+  sendPage(state, along, drag.moved ? pageResponse.held : pageResponse.released);
   drag.time = event.timeStamp;
   drag.position = position;
   const [x, y] = axis === "x" ? [position, rects[0].y] : [rects[0].x, position];
@@ -569,9 +772,10 @@ function endLens(state, commit) {
   if (commit) {
     // The browser may still send a click for this press; it would open a page a second time.
     lensClickGuardUntil = performance.now() + 600;
-    // Sliding away and back onto the open page leaves it as it was; a plain tap on it still returns to the top.
-    if (!(drag.moved && view === activeView)) {
-      openView(view);
+    // Sliding or quickly tapping away and back onto the open page leaves it as it was; a plain tap on it still
+    // returns to the top.
+    if (!((drag.moved || drag.back) && view === activeView)) {
+      openView(view, state);
       return;
     }
   }
@@ -594,25 +798,29 @@ function createLens(nav, links) {
   const well = make("nav-well");
   const lensRow = make("nav-lens-row", ...copies[0]);
   const glare = make("nav-lens-glare");
-  const lens = make("nav-lens", make("nav-lens-view", lensRow), glare);
+  const lens = make("nav-lens", make("nav-lens-view", lensRow));
+  const glass = make("nav-glass", glare);
   const cutoutRow = make("nav-lens-row", ...copies[1]);
   const cutout = make("nav-cutout", cutoutRow);
-  for (const element of [well, lens, cutout]) element.setAttribute("aria-hidden", "true");
-  nav.prepend(well, cutout, lens);
+  for (const element of [well, cutout, lens, glass]) element.setAttribute("aria-hidden", "true");
+  nav.prepend(well, cutout, lens, glass);
   const filter = svgElement("filter", { id: "nav-lens-" + lensNavs.length });
   lensDefs.append(filter);
   nav.style.setProperty("--lens-filter", "url(#" + filter.id + ")");
   nav.classList.add("has-lens");
   const state = {
-    nav, links, glare, copies, filter, layers: [well, lens, lensRow, cutout, cutoutRow, ...links],
+    nav, links, glare, copies, filter, layers: [well, lens, lensRow, cutout, cutoutRow, glass],
     springs: {
       position: createSpring(0, 0.34, 0.9, 0.1),
-      size: createSpring(0, 0.34, 0.82, 0.003),
-      fade: createSpring(0, 0.22, 1, 0.003),
+      page: createSpring(0, pageResponse.released, 1, 0.1),
+      size: createSpring(0, 0.32, 1, 0.003),
       stretch: createSpring(1, 0.3, 1, 0.001),
     },
-    rects: null, axis: "x", layoutKey: "", fieldKey: "", fieldTimer: 0, placed: false,
-    drag: null, relax: 0, frame: 0, playing: null,
+    rects: null, axis: "x", span: 0, length: 0, layoutKey: "", fieldKey: "", fieldTimer: 0, placed: false,
+    drag: null, relax: 0, frame: 0, time: null, playing: null,
+    // Back and forth along the bar: the furthest point since the last turn, which way, when, and how long after
+    // the one before.
+    rhythm: { furthest: 0, direction: 0, time: -Infinity, took: Infinity },
   };
 
   nav.addEventListener("pointerdown", (event) => {
@@ -621,24 +829,30 @@ function createLens(nav, links) {
     if (!measureLens(state)) return;
     updateLensField(state);
     const start = state.axis === "x" ? event.clientX : event.clientY;
-    state.drag = { pointerId: event.pointerId, start, moved: false, target: 0, speed: 0 };
+    state.drag = {
+      pointerId: event.pointerId, start, moved: false, following: false, back: false, target: 0, speed: 0,
+    };
     try {
       nav.setPointerCapture(event.pointerId);
     } catch {
       // A pointer that is already gone can't be captured; the press still has to start and end cleanly.
     }
     catchLens(state);
+    // Also when pressed again while the pages are still settling: the one that is leaving may be wanted back.
+    if (canAnimate(nav)) {
+      state.drag.back = cancelPageLanding();
+      startPageTurn(state);
+    }
     state.placed = true;
     nav.classList.add("is-pressed", "is-lensing");
     state.springs.size.target = 1;
-    state.springs.fade.target = 1;
     followLens(state, event);
   });
   nav.addEventListener("pointermove", (event) => {
     const { drag } = state;
     if (!drag || event.pointerId !== drag.pointerId) return;
     const coordinate = state.axis === "x" ? event.clientX : event.clientY;
-    if (Math.abs(coordinate - drag.start) > 3) drag.moved = true;
+    if (Math.abs(coordinate - drag.start) > lensSlop) drag.moved = true;
     followLens(state, event);
   });
   nav.addEventListener("pointerup", (event) => {
@@ -673,6 +887,7 @@ createLens(bottomNavigation, views.map((view) => view.mobileLink));
 
 wideLayout.addEventListener("change", () => {
   for (const state of lensNavs) endLens(state, false);
+  finishPageTurn();
   const previousNavigation = wideLayout.matches ? bottomNavigation : navigation;
   if (previousNavigation.contains(document.activeElement)) {
     const link = wideLayout.matches ? activeView.link : activeView.mobileLink;

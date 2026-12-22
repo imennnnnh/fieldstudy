@@ -54,22 +54,20 @@
   /* 間距規則，由大到小，越有關係的東西靠越近：大面板之間用 --gap；面板裡的大區塊之間用 --block-gap；
      區塊裡的框與框、段與段用 --content-gap；小標題和它的內容、說明和它解釋的東西用 --label-gap；
      標題和緊接的說明用 --text-gap。 */
-  /* 內層留白：面板 > 報表區塊與卡片 > 小方塊、輸入欄、展開列（左右一律 1rem，文字才會對齊）。 */
-  --panel-padding: 0.625rem;
-  --block-padding: 0.5rem;
-  /* 框貼著外層放；沒有框的標題和說明文字再往內縮一點，才不會擠在邊上。 */
-  --text-inset: 0.5rem;
-  --title-inset: 0.375rem;
-  --card-inset: clamp(0.875rem, 1.9vw, 1.5rem);
-  --card-padding: clamp(1rem, 1.9vw, 1.5rem) var(--card-inset);
-  --tile-padding: 0.875rem 1rem;
-  /* 圓角規則：外圈圓角 = 內圈圓角 + 兩者的間距（內距加框線），內外兩條弧才會平行。
-     只有最裡面的 --radius-inner 和長條的 --radius-bar 是自己訂的，外面兩層都用算的；要調圓角或內距，改這裡就好。
+  /* 留白規則：同一層的標題、說明和框，左右都切齊同一條線，框不會比字凸出去。
+     --panel-padding 是面板的字和框離面板邊多遠；--frame-inset 是面板裡每一個框的內容離框線多遠。
+     覺得太貼邊或太空，只要改這兩個。 */
+  --panel-padding: clamp(1.125rem, 0.5rem + 1.9vw, 2rem);
+  --frame-inset: clamp(1rem, 0.25rem + 1.7vw, 1.25rem);
+  --card-padding: var(--frame-inset);
+  --tile-padding: 1rem var(--frame-inset);
+  /* 圓角規則：緊貼著的兩層（選檔區和加號、下拉選單和選項），外圈圓角 = 內圈圓角 + 間距 + 框線，內外兩條弧才會平行。
+     面板和裡面的框隔得比圓角還遠，兩條弧看不出關係，所以由外到內各訂一個、越裡面越小。
      --radius-control 是「目前這一層」的圓角：直接放在面板裡是 --radius-card，放進報表區塊裡是 --radius-inner。 */
   --radius-bar: 0.125rem;
   --radius-inner: 0.25rem;
-  --radius-card: calc(var(--radius-inner) + var(--block-padding) + var(--frame-width));
-  --radius: calc(var(--radius-card) + var(--panel-padding) + var(--panel-border-width));
+  --radius-card: 0.875rem;
+  --radius: 1.625rem;
   --radius-control: var(--radius-card);
   /* 字級與字重：全站只用這幾階。 */
   --text-xs: 0.75rem;
@@ -287,8 +285,58 @@ body::after {
 }
 
 main {
+  position: relative;
   min-inline-size: 0;
   padding-block: var(--gap) clamp(3rem, 6vw, 4rem);
+}
+
+/* The page that isn't open: nothing in it is drawn, reachable or read out, but the browser keeps it laid out
+   at its usual width, so it is there at once when it opens. Elsewhere [hidden] simply takes it away. */
+@supports (content-visibility: hidden) {
+  .workspace[hidden] {
+    display: grid !important;
+    content-visibility: hidden;
+    position: absolute;
+    inset: 0 0 auto;
+  }
+}
+
+/* The box of the page that isn't open lies over the other one and must not catch its clicks. Set for good on
+   every page, not just while it is hidden: all that is in a page inherits this, and working that out again each
+   time the pages change takes longer than a frame. */
+.workspace { pointer-events: none; }
+.workspace > * { pointer-events: auto; }
+
+/* While the pages turn along with the navigation lens, both are there: one in its usual place, the other
+   beside it at the top that navigation.js gives it. Neither gets a z-index, so the later page covers the earlier
+   one whichever of them that is. */
+main.is-turning > .workspace { will-change: transform, opacity; }
+.workspace.is-beside { position: absolute; inset-inline: 0; }
+@media (min-width: 46rem) {
+  /* Here one page lies below the other. The upper one goes on behind the lower one, which therefore brings its
+     own piece of background: a soft edge above it, and a whole screen below it in case it is a short page.
+     main reaches to the top of the screen and is at least as tall, and cuts off the rest, so the scrollbar
+     stays as it is. */
+  main.is-turning {
+    min-block-size: calc(100dvh - 1px);
+    margin: calc(-1 * var(--gap)) calc(-1 * var(--gap)) 0;
+    padding-block-start: var(--gap);
+    padding-inline: var(--gap);
+    overflow: clip;
+  }
+  .workspace.is-beside { inset-inline: var(--gap); }
+  main.is-turning > .workspace + .workspace::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -5rem calc(-1 * var(--gap)) -100dvh;
+    background: linear-gradient(transparent, var(--page) 3rem);
+  }
+}
+@media (width < 46rem) {
+  /* Here they slide sideways: main reaches to the edges of the screen and cuts them off there. */
+  main.is-turning { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); overflow-x: clip; }
+  .workspace.is-beside { inset-inline: var(--gutter); }
 }
 
 /* ---- 導覽列與滑動鏡片 ---- */
@@ -342,13 +390,13 @@ main {
 }
 
 /*
- * Liquid glass selection, built by app.js (after Glisse, github.com/0kzh/glisse). At rest a dark well
- * marks the current page. Held, the selection lifts into a clear lens that follows the pointer: the
- * real labels fade to a cutout copy with a lens-shaped hole, and the lens shows its own copy of them in
- * the selected colour through an SVG filter that magnifies, splits into colour and frosts them at its
- * rim. app.js moves these layers with transform and opacity alone, all from the same springs, so they
- * move as one and nothing here is repainted on the way. Without app.js, the ::before indicator above
- * marks the page instead.
+ * Liquid glass selection, built by navigation.js (after Glisse, github.com/0kzh/glisse). At rest a dark
+ * well marks the current page. Held, the selection lifts into a clear lens that follows the pointer: a
+ * cutout copy with a lens-shaped hole takes the place of the real labels, and the lens shows its own copy
+ * of them in the selected colour through an SVG filter that magnifies, splits into colour and frosts them
+ * at its rim. navigation.js moves these layers with transform and opacity alone, all from the same
+ * springs, so they move as one and nothing here is repainted on the way. Without navigation.js, the
+ * ::before indicator above marks the page instead.
  */
 .site-navigation:where(.has-lens)::before { content: none; }
 
@@ -366,18 +414,18 @@ main {
 .site-navigation.has-lens a[aria-current="page"] { color: var(--nav-selected); }
 /* Held, the lens carries the selected colour; the labels outside it all read alike. */
 .site-navigation.is-pressed a[aria-current="page"] { color: var(--nav-label); }
-.site-navigation.has-lens a:active, .site-navigation.is-pressed a { background-color: transparent; }
+/* The open page's own hover tint would show up as a second, smaller pill inside the lens. */
+.site-navigation.has-lens :is(a:active, a[aria-current="page"]), .site-navigation.is-pressed a { background-color: transparent; }
 
 /* --lens-x and --lens-y: the middle of the first label, where all of these start from. */
-.nav-well, .nav-lens, .nav-cutout {
+.nav-well, .nav-lens, .nav-cutout, .nav-glass {
   --held-w: calc(var(--lens-w, 0px) * var(--lift-x, 1));
   --held-h: calc(var(--lens-h, 0px) * var(--lift-y, 1));
   position: absolute;
   pointer-events: none;
 }
 
-/* The resting selection: it slides with the lens but keeps its own size, so the gap around it is the
-   same on every side from the moment it reappears. */
+/* The resting selection. It moves, grows and shrinks together with the lens, so the two always share one outline. */
 .nav-well {
   z-index: 0;
   inset-block-start: calc(var(--lens-y, 0px) - var(--lens-h, 0px) / 2);
@@ -389,7 +437,7 @@ main {
 }
 
 /* Laid out at the size it has while held, and scaled down from there, so it is sharpest when it is seen. */
-.nav-lens {
+.nav-lens, .nav-glass {
   z-index: 2;
   inset-block-start: calc(var(--lens-y, 0px) - var(--held-h) / 2);
   inset-inline-start: calc(var(--lens-x, 0px) - var(--held-w) / 2);
@@ -397,6 +445,10 @@ main {
   block-size: var(--held-h);
   overflow: hidden;
   border-radius: 999px;
+}
+
+/* The light, rim and shadow of the lens, apart from the labels in it, so they can fade while the labels stay. */
+.nav-glass {
   background: rgb(255 255 255 / 2%);
   box-shadow: 0 calc(6px * var(--lift-y, 1)) calc(8px * (var(--lift-x, 1) + var(--lift-y, 1)))
     calc(-2px * (var(--lift-x, 1) + var(--lift-y, 1))) rgb(0 0 0 / 45%);
@@ -416,13 +468,13 @@ main {
   mask-composite: exclude;
 }
 
-.nav-lens, .nav-cutout { visibility: hidden; }
-.site-navigation.is-lensing :is(.nav-lens, .nav-cutout) { visibility: visible; }
+.nav-lens, .nav-cutout, .nav-glass { visibility: hidden; }
+.site-navigation.is-lensing :is(.nav-lens, .nav-cutout, .nav-glass) { visibility: visible; }
+.site-navigation.is-lensing a { opacity: 0; }
 
 /* Only while the lens is up, so the bars cost no extra layers the rest of the time. */
-.site-navigation.is-lensing :is(.nav-well, .nav-lens, .nav-cutout) { will-change: transform, opacity; }
+.site-navigation.is-lensing :is(.nav-well, .nav-lens, .nav-cutout, .nav-glass) { will-change: transform, opacity; }
 .site-navigation.is-lensing :is(.nav-lens-row, .nav-lens-glare) { will-change: transform; }
-.site-navigation.is-lensing a { will-change: opacity; }
 
 /* Light gathered under the pointer: twice the lens's size, so it covers the lens wherever the pointer is. */
 .nav-lens-glare {
@@ -436,7 +488,7 @@ main {
 /* A rim as thick as the bar's own border, brightest where light catches the top-left and bottom-right.
    It is drawn at the resting size and scaled up, so its light falls on the same spots; its corners and
    its width are divided back by that scale to come out round and even on screen. */
-.nav-lens::after {
+.nav-glass::after {
   content: "";
   position: absolute;
   z-index: 2;
@@ -474,6 +526,7 @@ main {
   z-index: auto;
   color: var(--nav-label);
 }
+.site-navigation .nav-lens-copy.is-target { color: var(--text); }
 .site-navigation .nav-lens .nav-lens-copy { color: var(--nav-selected); }
 
 .lens-defs {
@@ -496,7 +549,7 @@ main {
   max-inline-size: 100%;
   gap: 0.4rem;
   min-block-size: calc(2 * var(--radius-card));
-  padding: 0.25rem 0.6rem;
+  padding: 0.25rem 0.875rem;
   border-radius: var(--radius-card);
   background-color: var(--control);
   color: var(--muted);
@@ -539,6 +592,8 @@ main {
 }
 
 .panel {
+  /* 每個面板各畫各的：展開一段時，下面的面板只是往下移，不用整頁重畫。 */
+  contain: layout paint;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
@@ -547,20 +602,14 @@ main {
   padding: var(--panel-padding);
 }
 
+/* 球從面板外面落下來，不能被面板的邊切掉。 */
+#prediction-heatmap { contain: layout; }
+
 h2 {
   font-size: var(--text-xl);
   font-weight: var(--weight-bold);
   line-height: 1.4;
 }
-
-/* 沒有框的文字往內縮，框才貼著外層（見 --text-inset）。 */
-.panel > :is(h2, .field-help, .feedback), form > :is(.field-help, .feedback),
-.file-group > :is(h3, .field-help, .feedback), .field-label,
-.report-content > :is(.report-headline, .report-hits, .report-meta),
-.report-block > :is(h3, .report-block-header, .report-meta, .report-hits, .validation-error-bars),
-.training-counts h4, .validation-error-overview > .validation-error-bars,
-.report-detail-content > .report-meta { padding-inline: var(--text-inset); }
-.panel > h2, .report-block > :is(h3, .report-block-header) { padding-block-start: var(--title-inset); }
 
 /* 標題下的說明緊貼標題，和下面的內容拉開。 */
 .panel > h2 + :is(.field-help, #report) { margin-block-start: calc(var(--text-gap) - var(--content-gap)); }
@@ -574,13 +623,12 @@ form, .measurement-fields, .report-content { gap: var(--content-gap); }
 .file-group + form { margin-block-start: calc(var(--block-gap) - var(--content-gap)); }
 /* 選檔區的說明緊跟著選檔區。 */
 #training-file-help { margin-block-end: calc(var(--label-gap) - var(--content-gap)); }
-#test-model-hint { margin-block-start: calc(var(--label-gap) - var(--content-gap)); }
 
+/* 範圍緊跟在名稱後面；靠到右邊會和隔壁欄的名稱黏在一起。 */
 .field-label {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  justify-content: space-between;
   gap: 0.125rem 0.5rem;
   font-size: var(--text-md);
   font-weight: var(--weight-semibold);
@@ -601,7 +649,7 @@ input, select, button { font: inherit; }
   inline-size: 100%;
   min-inline-size: 0;
   min-block-size: 2.75rem;
-  padding: 0.5rem 1rem;
+  padding: 0.5rem var(--frame-inset);
   border-radius: var(--radius-control);
   background-color: var(--control);
   color: var(--text);
@@ -613,13 +661,13 @@ input, select, button { font: inherit; }
 .parameters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--content-gap); }
 #measured-coordinates { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 .select-wrap { position: relative; }
-select { appearance: none; padding-inline-end: 2rem; cursor: pointer; }
+select { appearance: none; padding-inline-end: calc(var(--frame-inset) + 1rem); cursor: pointer; }
 
 .select-wrap::after {
   content: "";
   position: absolute;
   inset-block-start: 50%;
-  inset-inline-end: 1rem;
+  inset-inline-end: var(--frame-inset);
   inline-size: 0.43rem;
   block-size: 0.43rem;
   border-inline-end: 1.5px solid var(--muted);
@@ -638,7 +686,7 @@ select { appearance: none; padding-inline-end: 2rem; cursor: pointer; }
       --picker-padding: 0.375rem;
       --measured-press-color: color-mix(in srgb, var(--surface-card), var(--accent) 10%);
       align-items: center;
-      padding-inline-end: 1rem;
+      padding-inline-end: var(--frame-inset);
     }
 
     #measured-status:open { background-color: var(--surface-card); }
@@ -686,7 +734,7 @@ select { appearance: none; padding-inline-end: 2rem; cursor: pointer; }
     #measured-status option {
       align-items: center;
       min-block-size: 2.75rem;
-      padding: 0.45rem 0.75rem;
+      padding: 0.45rem calc(var(--frame-inset) - var(--picker-padding));
       border-radius: calc(var(--radius-card) - var(--frame-width) - var(--picker-padding));
       cursor: pointer;
     }
@@ -737,7 +785,8 @@ select { appearance: none; padding-inline-end: 2rem; cursor: pointer; }
   display: flex;
   align-items: center;
   gap: 1rem;
-  padding: var(--block-padding);
+  /* 照圓角規則反推，加號方塊和外框的弧線才會平行。 */
+  padding: calc(var(--radius-card) - var(--radius-inner) - var(--frame-width));
   border-radius: var(--radius-card);
   background: var(--control);
   transition: background-color var(--motion-color), border-color var(--motion-color), scale var(--motion-spatial);
@@ -795,16 +844,18 @@ select { appearance: none; padding-inline-end: 2rem; cursor: pointer; }
 .file-group > .action-button { margin-block-start: calc(var(--content-gap) - var(--label-gap)); }
 .file-group h3 { margin: 0; color: var(--muted); font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 
-.file-list, .selected-file {
+.file-list {
   margin: 0;
-  padding: 0.75rem 1rem;
+  padding: var(--tile-padding);
   border-radius: var(--radius-control);
   background: var(--control);
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
 }
 
-.file-list { max-block-size: 20rem; overflow: auto; padding-inline-start: 2rem; }
+/* 圓點對齊上面的標題，檔名再往右一格。 */
+.file-list { max-block-size: 20rem; overflow: auto; padding-inline-start: calc(var(--frame-inset) + 1rem); }
+.file-list li::marker { color: var(--muted); }
 .file-list li + li { margin-block-start: var(--text-gap); }
 
 /* ---- 按鈕 ---- */
@@ -877,7 +928,7 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 /* ---- 預測結果 ---- */
 
 .result-box, .report-empty {
-  padding: 0.75rem 1rem;
+  padding: var(--tile-padding);
   border-radius: var(--radius-card);
   background: var(--control);
   color: var(--muted);
@@ -891,8 +942,7 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 #prediction-result[data-state="error"] { background-color: var(--error-bg); }
 #prediction-result {
   --chart-track: var(--control);
-  /* 長條會貼到下面兩個角，留白照圓角規則反推。 */
-  padding: calc(var(--radius-card) - var(--frame-width) - var(--radius-bar));
+  padding: var(--card-padding);
 }
 #prediction-status { font-weight: inherit; }
 #prediction-result[data-state="ready"] #prediction-status {
@@ -941,8 +991,7 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   container-type: inline-size;
   gap: var(--content-gap);
   margin: 0;
-  padding: var(--block-padding);
-  padding-block-start: 1.5rem; /* 球網和上框線拉開一點 */
+  padding: var(--card-padding);
 }
 
 /* 半張球桌：上面是球網，左邊和下面是座標。外觀和訓練頁的落點表同一套：深黑底、每格有框。 */
@@ -1095,6 +1144,11 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   border-radius: 999px;
   background: linear-gradient(to right, var(--control), var(--heatmap-peak));
 }
+/* 圖窄的時候圖例靠近一點，三個說明才排得進同一行。 */
+@container (width < 19rem) {
+  .prediction-legend { column-gap: 0.875rem; }
+  .prediction-ramp { inline-size: 2rem; }
+}
 
 /* ---- 報表共用版面 ---- */
 
@@ -1108,7 +1162,7 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 .report-block {
   --radius-control: var(--radius-inner);
   gap: var(--content-gap);
-  padding: var(--block-padding);
+  padding: var(--frame-inset);
   border-radius: var(--radius-card);
   background-color: var(--surface);
 }
@@ -1129,7 +1183,7 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 
 .report-details > summary {
   min-block-size: 2.75rem;
-  padding: 0.625rem 1rem;
+  padding: 0.625rem var(--frame-inset);
   border-radius: var(--radius-control);
   background-color: var(--control);
   font-size: var(--text-sm);
@@ -1342,11 +1396,19 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   line-height: 1.2;
 }
 
-/* 手機上方塊窄：標題縮一級、左右留白和其他卡片一樣，標題和「16,730 球」才不會換行、讓方塊高低不一。 */
+/* 手機上方塊窄：標題縮一級，標題和「16,730 球」才不會換行、讓方塊高低不一。 */
 @container training-counts (width < 32rem) {
-  .training-count { padding-inline: var(--card-inset); }
   .training-count dt { font-size: var(--text-xs); }
   .training-count dd { column-gap: 0.25rem; }
+}
+@container training-counts (width < 18rem) {
+  .training-count { padding-inline: 0.75rem; }
+}
+@container training-counts (width < 15rem) {
+  .training-count-grid { gap: 0.5rem; }
+  .training-count { padding-inline: 0.5rem; }
+  .training-count dt { font-size: 0.6875rem; }
+  .training-count dd { font-size: var(--text-lg); }
 }
 
 .training-count dd > span { min-inline-size: 0; }
@@ -1435,12 +1497,14 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 
 /* ---- 提醒與表格 ---- */
 
-.note { padding: 0.75rem 1rem; border-radius: var(--radius-control); background: var(--notice-bg); color: var(--notice-text); font-size: var(--text-sm); }
+.note { padding: 0.875rem var(--frame-inset); border-radius: var(--radius-control); background: var(--notice-bg); color: var(--notice-text); font-size: var(--text-sm); }
 .table-wrap { min-inline-size: 0; overflow: auto; border-radius: var(--radius-control); background: var(--control); }
 .table-wrap:focus-visible { outline-offset: 2px; }
 table { inline-size: 100%; border-collapse: collapse; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
-caption { padding: 0.75rem 1rem; text-align: start; font-weight: var(--weight-semibold); }
+caption { padding: 1rem var(--frame-inset) 0.75rem; text-align: start; font-weight: var(--weight-semibold); }
 th, td { padding: 0.65rem 1rem; border-block-start: 1px solid var(--line); text-align: end; white-space: nowrap; }
+:is(th, td):first-child { padding-inline-start: var(--frame-inset); }
+:is(th, td):last-child { padding-inline-end: var(--frame-inset); }
 th:first-child { text-align: start; }
 thead { color: var(--muted); }
 tbody th { font-weight: var(--weight-medium); }
@@ -1535,12 +1599,12 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 
 @media (max-width: 22rem) {
   .landing-heatmap { padding-inline: 0.25rem; }
+  .landing-heatmap :is(figcaption, #landing-heatmap-note) { padding-inline: 0.625rem; }
   #landing-grid tbody td span { font-size: 0.625rem; letter-spacing: -0.02em; }
 }
 
 @media (max-width: 19rem) {
   .landing-heatmap { padding-inline: 0.125rem; }
-  .landing-heatmap :is(figcaption, #landing-heatmap-note) { padding-inline: 0.375rem; }
   .landing-coverage { margin-inline: 0.375rem; }
   #landing-grid { --cell-gap-x: 1px; --cell-gap-y: 4px; }
 }
@@ -1636,7 +1700,7 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 /* 全部同一組亮度（上緣稍亮、下緣稍暗）；只有按下、滑過、填錯時才用 --inner-rim-tint 換顏色。 */
 :is(.panel, .site-header, .bottom-navigation) :where(
   .model-state, .nav-well,
-  .file-list, .selected-file, .file-picker, .file-icon, .action-button,
+  .file-list, .file-picker, .file-icon, .action-button,
   .training-count, .landing-coverage, .axis-chart, .landing-heatmap, .pearson-chart,
   .report-block, .fold-cell, .model-result, #landing-grid tbody td,
   .prediction-net, .prediction-heatmap-cell,
@@ -1670,7 +1734,7 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 
   .app-layout {
     display: grid;
-    grid-template-columns: clamp(11.5rem, 22vw, 17rem) minmax(0, 1fr);
+    grid-template-columns: clamp(13rem, 22vw, 17rem) minmax(0, 1fr);
     gap: var(--gap);
     inline-size: min(86rem, 100% - var(--gutter) * 2);
     padding-block-start: var(--gap);
@@ -1692,21 +1756,28 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
     gap: var(--content-gap);
     min-block-size: calc(100dvh - var(--gap) * 2);
     padding: var(--panel-padding);
-    /* 系統名稱（高 2.75rem）的中線對齊右邊面板標題的中線。 */
-    padding-block-start: calc(var(--panel-padding) + var(--title-inset) + var(--text-xl) * 0.7 - 1.375rem);
+    /* 系統名稱第一行的中線對齊右邊面板標題的中線；視窗窄、名稱變兩行時往下長，不會頂到上緣。 */
+    --brand-half-line: calc(var(--text-md) * 0.7);
+    padding-block-start: calc(var(--panel-padding) + var(--text-xl) * 0.7 - var(--brand-half-line));
     border-radius: var(--radius);
     background: var(--panel-background);
     box-shadow: var(--panel-shadow);
   }
 
   /* 系統名稱和下面的導覽文字左邊對齊。 */
-  .brand { justify-content: flex-start; padding-inline-start: 0.8rem; text-align: start; text-wrap: initial; }
+  .brand {
+    justify-content: flex-start;
+    min-block-size: 0;
+    padding-block-end: calc(1.375rem - var(--brand-half-line));
+    text-align: start;
+  }
 
   .site-header .site-navigation {
     display: grid;
     position: relative;
     grid-auto-rows: 1fr;
   }
+  .site-header .site-navigation :is(a, .nav-lens-copy) { padding-inline: calc(var(--frame-inset) + var(--frame-width)); }
 
   /* 模型狀態放在最底下，和選單一樣寬：左邊是名稱、右邊是狀態，文字和選單左邊對齊。 */
   .model-state {
@@ -1714,7 +1785,7 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
     justify-content: space-between;
     min-block-size: 2.75rem;
     margin-block-start: auto;
-    padding-inline: calc(0.8rem - var(--frame-width));
+    padding-inline: var(--frame-inset);
     font-size: var(--text-sm);
   }
   .model-state strong { gap: 0.4rem; }
@@ -1727,7 +1798,7 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 
 @media (min-width: 68rem) {
   /* 內容少的面板橫跨整排，裡面分左右兩欄：不和高度不同的面板並排，底下就不會空一塊。 */
-  #training, #test-form, #measurement { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #training, #measurement { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   :is(#training, #measurement) > :not(.file-group, form, .measurement-fields, .result-box) { grid-column: 1 / -1; }
   .measurement-fields { align-self: end; }
 
@@ -1737,23 +1808,23 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   #saved-files-empty { display: grid; place-content: center; }
   #training .file-picker { flex-direction: column; gap: var(--label-gap); text-align: center; }
 
-  /* 獨立測試：左邊選檔案、右邊兩顆按鈕。 */
-  #test-form > .file-picker { grid-row: 1 / span 2; }
-  #test-form > button { grid-column: 2; }
-  #evaluate-button { grid-row: 1; }
-  #clear-test-file { grid-row: 2; }
-  #test-form > p { grid-column: 1 / -1; }
-
   .file-picker { justify-content: center; }
   .file-icon { align-self: center; }
+}
+
+/* 比這窄時球桌會被擠小、底下空一塊，所以上下排。 */
+@media (min-width: 77rem) {
+  /* 側邊選單收窄一點，寬度讓給球桌。 */
+  .app-layout { grid-template-columns: clamp(13rem, 19vw, 17rem) minmax(0, 1fr); }
 
   /* 落點預測：左右兩塊等高，結果框和球桌的框各自撐滿剩下的高度。
-     球桌是正方形，寬 31rem 時和左邊差不多高，所以寬度先給它，左邊用剩下的。 */
-  #prediction-view { grid-template-columns: minmax(20rem, 1fr) minmax(0, 31rem); align-items: stretch; }
+     球桌是正方形，寬 33rem 時和左邊差不多高，所以寬度先給它，左邊用剩下的。 */
+  #prediction-view { grid-template-columns: minmax(21.5rem, 1fr) minmax(0, 33rem); align-items: stretch; }
   #measurement { grid-column: 1 / -1; }
   #prediction { grid-template-rows: auto auto minmax(0, 1fr); }
   #prediction-heatmap { grid-template-rows: auto minmax(0, 1fr); }
-  #prediction-result[data-state="ready"], .prediction-heatmap { align-content: space-between; }
+  #prediction-result[data-state="ready"] { align-content: space-between; }
+  .prediction-heatmap { align-content: space-evenly; }
 
   /* 還沒有結果時，提示放在框的正中間。 */
   #prediction-result:not([data-state="ready"]) { grid-template-rows: auto minmax(0, 1fr); }
@@ -1769,10 +1840,10 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 @media (max-width: 38rem) {
   :root { scroll-padding-top: 8rem; }
   .table-wrap :is(th, td) { padding-inline: 0.5rem; }
-  /* 最左、最右欄維持 1rem，和表格標題切齊。 */
-  .table-wrap :is(th, td):first-child { padding-inline-start: 1rem; }
-  .table-wrap :is(th, td):last-child { padding-inline-end: 1rem; }
-  .table-wrap thead th, :is(#metrics, #test-metrics, #validity-metrics) tbody th { white-space: normal; }
+  /* 最左、最右欄和表格標題切齊。 */
+  .table-wrap :is(th, td):first-child { padding-inline-start: var(--frame-inset); }
+  .table-wrap :is(th, td):last-child { padding-inline-end: var(--frame-inset); }
+  .table-wrap thead th, :is(#metrics, #validity-metrics) tbody th { white-space: normal; }
 }
 
 @media (width < 46rem) {
@@ -1791,7 +1862,7 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
     --header-offset: calc(0.75rem + var(--mobile-safe-top));
     --compact-header-width: 16.5rem;
     --header-status-fade: var(--motion-color);
-    min-block-size: 5.5rem;
+    min-block-size: 5.75rem;
     margin-block-start: var(--header-offset);
     pointer-events: none;
     /* The header keeps a fixed height, so changing its size never needs to relayout the page below.
@@ -1947,9 +2018,9 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   .axis-chart-bar { background: Highlight; forced-color-adjust: none; }
   .site-navigation::before { background: transparent; border-color: Highlight; }
   .site-navigation a[aria-current="page"] { color: LinkText; }
-  /* !important, because app.js sets the opacity of these while the selection moves. */
-  .nav-lens, .nav-cutout { display: none; }
-  .site-navigation.has-lens a { opacity: 1 !important; }
+  .nav-lens, .nav-cutout, .nav-glass { display: none; }
+  .site-navigation.has-lens a { opacity: 1; }
+  /* !important, because navigation.js sets the opacity of the well while the selection moves. */
   .nav-well { opacity: 1 !important; border: 0; background: transparent; outline: 2px solid Highlight; outline-offset: -2px; }
   :focus-visible, .file-picker:has(input:focus-visible) { outline-color: Highlight; }
   select { appearance: auto; }

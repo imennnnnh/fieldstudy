@@ -1,4 +1,4 @@
-"""定義模型訓練、報表、獨立測試與單球預測的 HTTP 路由。"""
+"""定義模型訓練、報表與單球預測的 HTTP 路由。"""
 
 import asyncio
 import json
@@ -17,8 +17,8 @@ from starlette.responses import FileResponse, JSONResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from .evaluation import cell_probabilities, evaluate_test_workbook, hit_rates
-from .excel_loader import PARAMETERS, DataError, ExcelSource, parse_integer, read_excel
+from .evaluation import cell_probabilities, hit_rates
+from .excel_loader import PARAMETERS, DataError, parse_integer, read_excel
 from .models import predict_axis, valid_probability
 from .storage import (
     HONEST_SEEN_EVALUATION_VERSION, clear_training_files, load_latest, load_training_files, publish, read_json,
@@ -104,7 +104,6 @@ def create_app(data_dir=ROOT / "data"):
             Route("/api/training/status", training_status),
             Route("/api/training/files", reset_training_files, methods=["DELETE"]),
             Route("/api/reports/latest", latest_report),
-            Route("/api/evaluation", evaluate_model, methods=["POST"]),
             Route("/api/predict", predict_landing, methods=["POST"]),
             Mount("/static", app=StaticFiles(directory=FRONTEND), name="static"),
         ],
@@ -141,10 +140,10 @@ def job_payload(state):
     }
 
 
-def excel_uploads(files, too_few):
-    """檢查上傳內容都是 .xlsx，回傳（檔名, 內容）；數量不足時以 too_few 說明。"""
+def excel_uploads(files):
+    """檢查上傳內容都是 .xlsx，回傳（檔名, 內容）。"""
     if not files or any(not isinstance(file, UploadFile) or not file.filename for file in files):
-        raise HTTPException(400, too_few)
+        raise HTTPException(400, "請至少上傳一份訓練用 .xlsx 檔案。")
     uploads = [(PureWindowsPath(file.filename).name, file.file) for file in files]
     for filename, _ in uploads:
         if Path(filename).suffix.lower() != ".xlsx":
@@ -169,7 +168,7 @@ async def start_training(request):
             files = form.getlist("files")
             uploads = []
             if files or not state.training_files:
-                uploads = excel_uploads(files, "請至少上傳一份訓練用 .xlsx 檔案。")
+                uploads = excel_uploads(files)
             training_files, sources, new_filenames = await run_in_threadpool(
                 stage_training_files, state.data_dir, run_id, state.training_files, uploads,
             )
@@ -256,35 +255,6 @@ async def latest_report(request):
     if published is None:
         raise HTTPException(404, "請先完成訓練")
     return JSONResponse(published.report, headers=NO_STORE)
-
-
-async def evaluate_model(request):
-    """使用目前已發布的模型評估一份測試 Excel。"""
-    state = request.app.state
-    published = state.published
-    if published is None:
-        raise HTTPException(409, "請先完成訓練")
-
-    try:
-        async with request.form(max_files=1, max_fields=0) as form:
-            (filename, stream), = excel_uploads(form.getlist("files"), "請上傳一份測試用 .xlsx 檔案。")
-            source = ExcelSource(1, filename, stream)
-            result = await run_in_threadpool(evaluate_test_workbook, published, source)
-    except DataError as error:
-        if state.published is not published:
-            raise HTTPException(409, "正式模型已更新，請重新執行獨立測試。") from error
-        return JSONResponse({"error": str(error), **error.details}, status_code=422)
-    except HTTPException as error:
-        if str(error.detail).startswith("Too many files."):
-            raise HTTPException(400, "每次只能上傳一份測試用 .xlsx 檔案。") from error
-        raise
-    except Exception as error:
-        LOGGER.exception("Independent evaluation failed for run %s", published.run_id)
-        raise HTTPException(500, "評估失敗，請查看後端終端機訊息。") from error
-
-    if state.published is not published:
-        raise HTTPException(409, "正式模型已更新，請重新執行獨立測試。")
-    return JSONResponse(result, headers=NO_STORE)
 
 
 def reliability(report, measured):

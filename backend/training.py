@@ -31,7 +31,7 @@ BASELINES = ("baseline_x", "baseline_y")
 AXIS_NAMES = {"x": "前後落點", "y": "左右落點"}
 # 同一組四參數至少要有幾顆有效球，才判斷離群球；球太少時無從比較。
 OUTLIER_MIN_BALLS = 3
-REPORT_NOTE = "成績來自五折留出的球。正式模型用全部資料重訓，實際表現以獨立測試為準。"
+REPORT_NOTE = "成績來自五折留出的球。正式模型再用全部資料重訓。"
 
 
 class TrainingError(ValueError):

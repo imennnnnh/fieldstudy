@@ -1,13 +1,11 @@
 "use strict";
 
-// 操作流程：和伺服器溝通、訓練資料、獨立測試、單球預測。
+// 操作流程：和伺服器溝通、訓練資料、單球預測。
 
 // ---- 畫面元素與狀態 ----
 
 const files = byId("files");
 const clearTraining = byId("clear-training-files");
-const testFile = byId("test-file");
-const clearTestFile = byId("clear-test-file");
 const measuredStatus = byId("measured-status");
 const measuredCoordinates = byId("measured-coordinates");
 const measuredX = measuredCoordinates.querySelector('[name="x"]');
@@ -49,10 +47,8 @@ let submittedRun = null;
 let predicting = false;
 let lastPrediction = null;
 let predictionRevision = 0;
-let testing = false;
 let displayedRun = null;
 let latestRun = null;
-let testedRun = null;
 let polling = null;
 let pollTimer;
 
@@ -65,21 +61,13 @@ async function api(path, options) {
   const isJson = response.headers.get("content-type")?.includes("application/json");
   const payload = isJson ? await response.json() : null;
   if (!response.ok || !payload) {
-    const error = new Error(payload?.error ?? ("請求失敗（HTTP " + response.status + "）"));
-    error.status = response.status;
-    error.counts = payload?.counts;
-    throw error;
+    throw new Error(payload?.error ?? ("請求失敗（HTTP " + response.status + "）"));
   }
   return payload;
 }
 
-function excelSelectionError(input, single = false) {
-  if (!input.files.length) {
-    return single ? "請選擇一份測試用 .xlsx 檔案。" : "請至少選擇一份訓練用 .xlsx 檔案。";
-  }
-  if (single && input.files.length !== 1) {
-    return "每次只能上傳一份測試用 .xlsx 檔案。";
-  }
+function excelSelectionError(input) {
+  if (!input.files.length) return "請至少選擇一份訓練用 .xlsx 檔案。";
   const invalidFile = Array.from(input.files).find((file) => !/\.xlsx$/i.test(file.name));
   return invalidFile ? "「" + invalidFile.name + "」須為 .xlsx 檔案。" : "";
 }
@@ -105,27 +93,12 @@ function updateButtons() {
   clearTraining.disabled = files.disabled || lastJobStatus === null || !(savedTrainingCount || files.files.length);
   byId("predict-button").disabled = predicting || !displayedRun;
 
-  const modelReady = Boolean(latestRun) && latestRun === displayedRun;
-  const testHint = byId("test-model-hint");
-  if (modelReady) {
-    showModelState("ready", "已就緒");
-    setText(testHint, "");
-  } else if (latestRun) {
-    showModelState("checking", "載入中…");
-    setText(testHint, "正在載入正式模型報表…");
-  } else if (lastJobStatus === "completed") {
-    showModelState("unavailable", "尚未就緒");
-    setText(testHint, "訓練已完成，但目前無法載入正式模型。請查看後端終端機訊息。");
-  } else {
-    if (trainingActive || submitting) showModelState("training", "訓練中");
-    else if (lastJobStatus === null) showModelState("checking", "確認中…");
-    else showModelState("unavailable", lastJobStatus === "idle" ? "等待訓練" : "尚未就緒");
-    setText(testHint, lastJobStatus === null ? "正在確認正式模型…" : "等待訓練迴歸模型");
-  }
-
-  testFile.disabled = testing;
-  byId("evaluate-button").disabled = testing || !modelReady || Boolean(excelSelectionError(testFile, true));
-  clearTestFile.disabled = testing || !(testFile.files.length || testedRun);
+  if (latestRun && latestRun === displayedRun) showModelState("ready", "已就緒");
+  else if (latestRun) showModelState("checking", "載入中…");
+  else if (lastJobStatus === "completed") showModelState("unavailable", "尚未就緒");
+  else if (trainingActive || submitting) showModelState("training", "訓練中");
+  else if (lastJobStatus === null) showModelState("checking", "確認中…");
+  else showModelState("unavailable", lastJobStatus === "idle" ? "等待訓練" : "尚未就緒");
 }
 
 function renderFileList(list, filenames) {
@@ -177,49 +150,6 @@ function renderJob(job) {
   setText(byId("data-counts"), counts ? formatCounts(counts) : "");
 }
 
-// ---- 獨立測試的結果 ----
-
-function clearTestResult() {
-  testedRun = null;
-  byId("test-result").hidden = true;
-  setText(byId("test-source"), "");
-  setText(byId("test-count"), "");
-  setText(byId("test-overlap"), "");
-  byId("test-metrics").replaceChildren();
-}
-
-function renderTestReport(result) {
-  byId("test-source").textContent =
-    "測試檔案 " + result.filename;
-  byId("test-count").textContent = formatCounts(result.counts);
-  const balls = result.evaluation.balls;
-  setText(byId("test-distance"), result.evaluation.mean_distance.toFixed(2));
-  renderHits(byId("test-hits"), result.hits, balls);
-  renderTestOverlap(result, balls);
-  renderEvaluation("test-metrics", "獨立測試誤差", [["正式模型", result.evaluation]]);
-  testedRun = result.run_id;
-  const report = byId("test-result");
-  report.hidden = false;
-  reveal(report);
-}
-
-function renderTestOverlap(result, balls) {
-  const seen = result.seen_balls;
-  const unseen = result.unseen;
-  let message = "這 " + number.format(balls) + " 顆球的參數都沒訓練過，這就是模型遇到新資料的表現";
-  if (seen === balls) {
-    message = "這些參數全都訓練過，分數會偏高，請改用沒訓練過的新資料";
-  } else if (unseen) {
-    message = number.format(seen) + " 顆球的參數訓練過，分數偏高。只看沒訓練過的 " +
-      number.format(unseen.balls) + " 顆：" +
-      percent(unseen.within_one, unseen.balls) + " 差 1 格以內，" + percent(unseen.same_cell, unseen.balls) + " 猜中同一格";
-  }
-  const element = byId("test-overlap");
-  setText(element, message);
-  element.classList.toggle("note", seen > 0);
-  element.classList.toggle("report-meta", seen === 0);
-}
-
 // ---- 定時更新訓練狀態與報表 ----
 
 function showReport(report) {
@@ -227,14 +157,7 @@ function showReport(report) {
   displayedRun = report.run_id;
   updateButtons();
   renderReport(report);
-}
-
-function observePublishedRun(runId) {
-  latestRun = runId;
-  if (testedRun && testedRun !== latestRun) {
-    clearTestResult();
-    showStatus("test-status", "正式模型已更新，請重新執行獨立測試。");
-  }
+  prepareHiddenPage();
 }
 
 function scheduleJobRefresh() {
@@ -250,11 +173,11 @@ async function refreshJob() {
   polling = (async () => {
     try {
       const job = await api("/api/training/status");
-      observePublishedRun(job.latest_success_run_id);
+      latestRun = job.latest_success_run_id;
       renderJob(job);
       if (latestRun && latestRun !== displayedRun) {
         const report = await api("/api/reports/latest");
-        observePublishedRun(report.run_id);
+        latestRun = report.run_id;
         showReport(report);
       }
     } catch (error) {
@@ -328,61 +251,6 @@ clearTraining.addEventListener("click", async () => {
     clearingTraining = false;
     updateButtons();
     scheduleJobRefresh();
-  }
-});
-
-// ---- 獨立測試：選檔、評估、清除 ----
-
-function updateTestSelection(message = "") {
-  clearTestResult();
-  setText(byId("test-filename"), testFile.files[0]?.name ?? "");
-  const error = testFile.files.length ? excelSelectionError(testFile, true) : "";
-  showStatus("test-status", error || message, Boolean(error));
-  updateButtons();
-}
-
-testFile.addEventListener("change", () => updateTestSelection());
-
-clearTestFile.addEventListener("click", () => {
-  if (clearTestFile.disabled) return;
-  testFile.value = "";
-  updateTestSelection("已清除測試資料與結果。");
-  testFile.focus({ preventScroll: true });
-});
-
-byId("test-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (testing || excelSelectionError(testFile, true)) return;
-  if (!latestRun) {
-    showStatus("test-status", "請先完成訓練", true);
-    return;
-  }
-  if (latestRun !== displayedRun) {
-    showStatus("test-status", "正在載入最新正式模型的報表，載入後請重新評估。", true);
-    return;
-  }
-
-  const requestedRun = latestRun;
-  const body = new FormData(event.currentTarget);
-  clearTestResult();
-  testing = true;
-  updateButtons();
-  showStatus("test-status", "正在讀取測試 Excel 並評估…");
-  try {
-    const result = await api("/api/evaluation", { method: "POST", body });
-    await refreshJob();
-    if (result.run_id !== requestedRun || result.run_id !== latestRun || result.run_id !== displayedRun) {
-      throw new Error("正式模型已更新，請重新執行獨立測試。");
-    }
-    renderTestReport(result);
-    showStatus("test-status", "評估完成");
-  } catch (error) {
-    clearTestResult();
-    const counts = error.status === 422 && error.counts ? "（" + formatCounts(error.counts) + "）" : "";
-    showStatus("test-status", "評估失敗｜" + error.message + counts, true);
-  } finally {
-    testing = false;
-    updateButtons();
   }
 });
 
@@ -512,7 +380,8 @@ function dropBall() {
   stopAnimations(predictionMarker);
   const fall = "cubic-bezier(0.5, 0, 0.9, 0.6)";
   const rise = "cubic-bezier(0.1, 0.4, 0.5, 1)";
-  const height = (balls) => `-50% calc(-50% - ${balls * predictionMarker.offsetHeight}px)`;
+  // 百分比以球自己的大小為準，不必先量球有多大。
+  const height = (balls) => `-50% ${-50 - balls * 100}%`;
   animate(predictionMarker, [
     { translate: height(6), scale: 1.5, opacity: 0, easing: fall },
     { opacity: 1, offset: 0.2 },
