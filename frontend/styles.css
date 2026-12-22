@@ -50,13 +50,20 @@
   --toolbar-blur: blur(8px);
   --frame-width: 2px;
   --gutter: clamp(1rem, 4vw, 3rem);
-  --gap: clamp(1.25rem, 3vw, 2rem);
+  --gap: clamp(1.5rem, 3vw, 2.25rem);
+  --block-gap: clamp(1.25rem, 2.4vw, 1.75rem);
   --content-gap: clamp(1rem, 2vw, 1.25rem);
-  --label-gap: 0.5rem;
-  /* 內層留白：報表區塊 > 區塊內的卡片 > 數字小方塊。 */
-  --block-padding: clamp(0.875rem, 2vw, 1.25rem);
-  --card-padding: clamp(0.875rem, 2vw, 1.25rem);
-  --tile-padding: 0.75rem 1rem;
+  --label-gap: 0.625rem;
+  --text-gap: 0.375rem;
+  /* 間距規則，由大到小，越有關係的東西靠越近：大面板之間用 --gap；面板裡的大區塊之間用 --block-gap；
+     區塊裡的框與框、段與段用 --content-gap；小標題和它的內容、說明和它解釋的東西用 --label-gap；
+     標題和緊接的說明用 --text-gap。 */
+  /* 內層留白：面板 > 報表區塊與卡片 > 小方塊、輸入欄、展開列（左右一律 1rem，文字才會對齊）。 */
+  --panel-padding: clamp(1.25rem, 3.2vw, 2.5rem);
+  --block-padding: clamp(1.125rem, 2.2vw, 1.75rem) clamp(0.875rem, 2.2vw, 1.75rem);
+  --card-inset: clamp(0.875rem, 1.9vw, 1.5rem);
+  --card-padding: clamp(1rem, 1.9vw, 1.5rem) var(--card-inset);
+  --tile-padding: 0.875rem 1rem;
   /* 字級與字重：全站只用這幾階。 */
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
@@ -531,7 +538,7 @@ main {
   align-content: start;
   gap: var(--content-gap);
   min-inline-size: 0;
-  padding: clamp(1.25rem, 3.2vw, 2.25rem);
+  padding: var(--panel-padding);
 }
 
 h2 {
@@ -541,13 +548,17 @@ h2 {
 }
 
 /* 標題下的說明緊貼標題，和下面的內容拉開。 */
-.panel > h2 + .field-help { margin-block-start: calc(0.25rem - var(--content-gap)); }
+.panel > h2 + :is(.field-help, #report) { margin-block-start: calc(var(--text-gap) - var(--content-gap)); }
 
 /* ---- 表單與輸入欄 ---- */
 
 form, .measurement-fields, .field, .file-copy, .report-content { display: grid; }
 form, .measurement-fields, .report-content { gap: var(--content-gap); }
 .field { min-inline-size: 0; gap: var(--label-gap); }
+/* 已保存的檔案和新增檔案是兩件事，中間拉開。 */
+.file-group + form { margin-block-start: calc(var(--block-gap) - var(--content-gap)); }
+/* 選檔區的提示緊跟著選檔區，不要浮在選檔區和按鈕中間。 */
+form > .field-help { margin-block-start: calc(var(--label-gap) - var(--content-gap)); }
 
 .field-label {
   display: flex;
@@ -575,7 +586,7 @@ input, select, button { font: inherit; }
   inline-size: 100%;
   min-inline-size: 0;
   min-block-size: 2.75rem;
-  padding: 0.5rem 0.7rem;
+  padding: 0.5rem 1rem;
   border-radius: var(--radius-control);
   background-color: var(--control);
   color: var(--text);
@@ -593,7 +604,7 @@ select { appearance: none; padding-inline-end: 2rem; cursor: pointer; }
   content: "";
   position: absolute;
   inset-block-start: 50%;
-  inset-inline-end: 0.95rem;
+  inset-inline-end: 1rem;
   inline-size: 0.43rem;
   block-size: 0.43rem;
   border-inline-end: 1.5px solid var(--muted);
@@ -611,7 +622,7 @@ select { appearance: none; padding-inline-end: 2rem; cursor: pointer; }
     #measured-status {
       --measured-press-color: color-mix(in srgb, var(--surface-card), var(--accent) 10%);
       align-items: center;
-      padding-inline-end: 0.95rem;
+      padding-inline-end: 1rem;
     }
 
     @media (hover: hover) {
@@ -666,7 +677,7 @@ select { appearance: none; padding-inline-end: 2rem; cursor: pointer; }
     #measured-status option {
       align-items: center;
       min-block-size: 2.75rem;
-      padding: 0.45rem 0.65rem;
+      padding: 0.45rem 0.75rem;
       border-radius: var(--radius-option);
       cursor: pointer;
     }
@@ -774,7 +785,7 @@ select { appearance: none; padding-inline-end: 2rem; cursor: pointer; }
 .file-meta { margin-block-start: 0.08rem; }
 
 .file-group { display: grid; gap: var(--label-gap); }
-.file-group > .action-button { margin-block-start: 0.25rem; }
+.file-group > .action-button { margin-block-start: calc(var(--content-gap) - var(--label-gap)); }
 .file-group h3 { margin: 0; color: var(--muted); font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 
 .file-list, .selected-file {
@@ -786,8 +797,8 @@ select { appearance: none; padding-inline-end: 2rem; cursor: pointer; }
   overflow-wrap: anywhere;
 }
 
-.file-list { max-block-size: 8rem; overflow: auto; padding-inline-start: 2rem; }
-.file-list li + li { margin-block-start: 0.25rem; }
+.file-list { max-block-size: 20rem; overflow: auto; padding-inline-start: 2rem; }
+.file-list li + li { margin-block-start: var(--text-gap); }
 
 /* ---- 按鈕 ---- */
 
@@ -883,6 +894,9 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 
 .prediction-chance, .prediction-validity { color: var(--text); font-weight: var(--weight-semibold); }
 .prediction-note { color: var(--muted); font-size: var(--text-sm); }
+/* 分成兩組：上面是落在哪，下面是可不可信；組內靠近，組間拉開。 */
+#prediction-result { gap: var(--text-gap); }
+#prediction-result > .prediction-validity { margin-block-start: var(--label-gap); }
 
 /* 有效球機率很低：整塊改成提醒色，座標退成次要資訊。 */
 #prediction-result[data-validity="unlikely"] { background-color: var(--notice-bg); }
@@ -898,8 +912,10 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 /* ---- 預測落點熱圖 ---- */
 
 .prediction-heatmap {
+  gap: var(--content-gap);
   margin: 0;
-  padding: clamp(0.625rem, 2.5vw, 1rem);
+  /* 留白比其他卡片少一點，讓格子大一點，裡面的座標和機率才不會擠。 */
+  padding: clamp(0.875rem, 1.25vw, 1.25rem);
 }
 
 #prediction-heatmap-grid {
@@ -977,7 +993,9 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   background-color: var(--surface);
 }
 
-.report-block-header { gap: 0.25rem; }
+.report-block ~ .report-block { margin-block-start: calc(var(--block-gap) - var(--content-gap)); }
+
+.report-block-header { gap: var(--text-gap); }
 .report-block > h3, .report-block-header > h3 {
   margin: 0;
   font-size: var(--text-lg);
@@ -991,7 +1009,7 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 
 .report-details > summary {
   min-block-size: 2.75rem;
-  padding: 0.625rem 0.875rem;
+  padding: 0.625rem 1rem;
   border-radius: var(--radius-control);
   background-color: var(--control);
   font-size: var(--text-sm);
@@ -1102,7 +1120,7 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 
 .model-result {
   display: grid;
-  gap: 0.375rem;
+  gap: var(--label-gap);
   padding: var(--card-padding);
   border-radius: var(--radius-control);
   background-color: var(--control);
@@ -1111,6 +1129,8 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 .model-result h4 { margin: 0; color: var(--muted); font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 .model-result-winner { font-size: var(--text-lg); font-weight: var(--weight-bold); }
 .model-result-scores {
+  display: grid;
+  gap: var(--text-gap);
   margin: 0;
   padding-block-start: var(--label-gap);
   border-block-start: 1px solid var(--line);
@@ -1130,11 +1150,11 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 
 /* ---- 誤差比較長條 ---- */
 
-.validation-error-overview { gap: 0.65rem; }
+.validation-error-overview { gap: var(--content-gap); }
 
 .validation-error-bars {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--content-gap);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1143,14 +1163,13 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 .validation-error-series {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.25rem var(--label-gap);
+  gap: var(--label-gap);
   align-items: baseline;
   font-size: var(--text-sm);
 }
 
 .validation-error-series .axis-chart-track { grid-column: 1 / -1; }
 #validation-baseline-error, #validity-baseline { --axis-chart-fill: var(--chart-secondary); color: var(--muted); }
-#validity-content { gap: var(--content-gap); }
 .report-hits { font-size: var(--text-md); word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
 .report-headline { font-size: var(--text-display); font-weight: var(--weight-semibold); }
 .report-headline strong { font-size: var(--text-hero); font-weight: var(--weight-bold); line-height: 1.2; }
@@ -1170,7 +1189,7 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 .training-count-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--label-gap);
+  gap: var(--content-gap);
   margin: 0;
 }
 
@@ -1201,6 +1220,13 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
+}
+
+/* 手機上方塊窄：標題縮一級、左右留白和其他卡片一樣，標題和「16,730 球」才不會換行、讓方塊高低不一。 */
+@container training-counts (width < 32rem) {
+  .training-count { padding-inline: var(--card-inset); }
+  .training-count dt { font-size: var(--text-xs); }
+  .training-count dd { column-gap: 0.25rem; }
 }
 
 .training-count dd > span { min-inline-size: 0; }
@@ -1244,7 +1270,7 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 .axis-chart-row, .axis-chart-scale {
   display: grid;
   grid-template-columns: 3.25em minmax(0, 1fr) clamp(8.25rem, 38%, 10rem);
-  gap: 0.65rem;
+  gap: var(--label-gap);
   align-items: center;
 }
 
@@ -1309,7 +1335,7 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   grid-template-columns: minmax(0, 1fr);
   gap: var(--content-gap);
   margin: 0;
-  padding: clamp(0.625rem, 2vw, 1.25rem);
+  padding: var(--card-padding);
   border-radius: var(--radius-control);
   background-color: var(--control);
 }
@@ -1345,14 +1371,19 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
     display: flex;
     align-items: baseline;
     justify-content: center;
-    gap: 0.65rem;
+    gap: var(--label-gap);
   }
 }
 
+/* 表格最外圈也會多一道格距，用負邊距收掉，格子才會和上下的文字切齊。 */
 #landing-grid {
+  --cell-gap-x: clamp(3px, 0.5vw + 1px, 7px);
+  --cell-gap-y: var(--cell-gap-x);
+  inline-size: calc(100% + 2 * var(--cell-gap-x));
+  margin: calc(-1 * var(--cell-gap-y)) calc(-1 * var(--cell-gap-x));
   table-layout: fixed;
   border-collapse: separate;
-  border-spacing: clamp(3px, 0.5vw + 1px, 7px);
+  border-spacing: var(--cell-gap-x) var(--cell-gap-y);
 }
 
 .landing-heatmap-x { inline-size: clamp(1.5rem, 5cqi, 3rem); }
@@ -1385,7 +1416,7 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 
 @container (max-width: 18rem) {
   .landing-heatmap-x { inline-size: 1.15rem; }
-  #landing-grid { border-spacing: 2px 4px; }
+  #landing-grid { --cell-gap-x: 2px; --cell-gap-y: 4px; }
 }
 
 @media (max-width: 22rem) {
@@ -1397,7 +1428,7 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   .landing-heatmap { padding-inline: 0.125rem; }
   .landing-heatmap :is(figcaption, #landing-heatmap-note) { padding-inline: 0.375rem; }
   .landing-coverage { margin-inline: 0.375rem; }
-  #landing-grid { border-spacing: 1px 4px; }
+  #landing-grid { --cell-gap-x: 1px; --cell-gap-y: 4px; }
 }
 
 /* ---- 相關係數圖 ---- */
@@ -1435,7 +1466,7 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   display: grid;
   grid-template-columns: 4.25em minmax(0, 1fr) 6.25ch;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--label-gap);
 }
 
 .pearson-coefficient { text-align: end; white-space: nowrap; }
@@ -1544,6 +1575,8 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
     gap: var(--content-gap);
     min-block-size: calc(100dvh - var(--gap) * 2);
     padding: 1.25rem;
+    /* 系統名稱（高 2.75rem）的中線對齊右邊面板標題的中線。 */
+    padding-block-start: calc(var(--panel-padding) + var(--text-xl) * 0.7 - 1.375rem);
     border-radius: var(--radius);
     background: var(--panel-background);
     box-shadow: var(--panel-shadow);
@@ -1578,7 +1611,6 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   /* 實測落點橫跨整排：左邊填結果、右邊看比對，不讓下拉選單拉成整排寬。 */
   #measurement {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: var(--gap);
   }
   #measurement > :is(h2, h2 + .field-help) { grid-column: 1 / -1; }
 }
@@ -1586,7 +1618,10 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 @media (max-width: 38rem) {
   :root { scroll-padding-top: 8rem; }
   .table-wrap :is(th, td) { padding-inline: 0.5rem; }
-  .table-wrap thead th, :is(#metrics, #test-metrics) tbody th { white-space: normal; }
+  /* 最左、最右欄維持 1rem，和表格標題切齊。 */
+  .table-wrap :is(th, td):first-child { padding-inline-start: 1rem; }
+  .table-wrap :is(th, td):last-child { padding-inline-end: 1rem; }
+  .table-wrap thead th, :is(#metrics, #test-metrics, #validity-metrics) tbody th { white-space: normal; }
 }
 
 @media (width < 46rem) {
@@ -1605,7 +1640,7 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
     --header-offset: calc(0.75rem + var(--mobile-safe-top));
     --compact-header-width: 16.5rem;
     --header-status-fade: var(--motion-color);
-    min-block-size: 5.625rem;
+    min-block-size: 5.5rem;
     margin-block-start: var(--header-offset);
     pointer-events: none;
     /* The header keeps a fixed height, so changing its size never needs to relayout the page below.
