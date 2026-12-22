@@ -628,8 +628,12 @@ function sendPage({ rhythm, springs: { page } }, along, response) {
   page.omega = 2 * Math.PI / Math.min(response, Math.max(turn * 1.3, 0.1));
 }
 
+// Only one of the bars is on show, and measuring the other would hold up the frame for nothing. It is measured
+// when it appears.
+const isShown = ({ nav }) => (nav === navigation) === wideLayout.matches;
+
 function restLens(state) {
-  if (state.drag || (!state.rects && !measureLens(state))) return;
+  if (state.drag || !isShown(state) || (!state.rects && !measureLens(state))) return;
   const index = Math.max(0, state.links.findIndex((link) => link.hasAttribute("aria-current")));
   const target = state.rects[index][state.axis] - state.rects[0][state.axis];
   const { position, page, size, stretch } = state.springs;
@@ -886,7 +890,7 @@ const pageEnd = byId("page-end");
 const pageEdges = new IntersectionObserver((entries) => {
   for (const entry of entries) {
     if (entry.target === pageStart) {
-      siteHeader.classList.toggle("is-scrolled", !entry.isIntersecting);
+      for (const bar of [siteHeader, bottomNavigation]) bar.classList.toggle("is-scrolled", !entry.isIntersecting);
       if (entry.isIntersecting) setHeaderCompact(false);
     } else if (entry.target === headerCollapseThreshold) {
       if (!entry.isIntersecting) setHeaderCompact(true);
