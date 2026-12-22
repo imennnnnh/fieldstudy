@@ -32,10 +32,6 @@
   --ready: #85dfac;
   --notice-text: #f4d29c;
   --notice-bg: #352a20;
-  --radius: 1.75rem;
-  --radius-overlay: 1rem;
-  --radius-control: 0.75rem;
-  --radius-option: 0.55rem;
   --panel-border-width: 2px;
   --panel-rim: linear-gradient(to bottom, var(--rim-highlight), var(--rim-mid) 0.8rem, var(--line) 2.6rem, var(--surface-quiet));
   --panel-background: linear-gradient(var(--surface), var(--surface)) padding-box, var(--panel-rim) border-box;
@@ -51,19 +47,30 @@
   --frame-width: 2px;
   --gutter: clamp(1rem, 4vw, 3rem);
   --gap: clamp(1.5rem, 3vw, 2.25rem);
-  --block-gap: clamp(1.25rem, 2.4vw, 1.75rem);
-  --content-gap: clamp(1rem, 2vw, 1.25rem);
+  --block-gap: 1.25rem;
+  --content-gap: 0.875rem;
   --label-gap: 0.625rem;
   --text-gap: 0.375rem;
   /* 間距規則，由大到小，越有關係的東西靠越近：大面板之間用 --gap；面板裡的大區塊之間用 --block-gap；
      區塊裡的框與框、段與段用 --content-gap；小標題和它的內容、說明和它解釋的東西用 --label-gap；
      標題和緊接的說明用 --text-gap。 */
   /* 內層留白：面板 > 報表區塊與卡片 > 小方塊、輸入欄、展開列（左右一律 1rem，文字才會對齊）。 */
-  --panel-padding: clamp(1.25rem, 3.2vw, 2.5rem);
-  --block-padding: clamp(1.125rem, 2.2vw, 1.75rem) clamp(0.875rem, 2.2vw, 1.75rem);
+  --panel-padding: 0.625rem;
+  --block-padding: 0.5rem;
+  /* 框貼著外層放；沒有框的標題和說明文字再往內縮一點，才不會擠在邊上。 */
+  --text-inset: 0.5rem;
+  --title-inset: 0.375rem;
   --card-inset: clamp(0.875rem, 1.9vw, 1.5rem);
   --card-padding: clamp(1rem, 1.9vw, 1.5rem) var(--card-inset);
   --tile-padding: 0.875rem 1rem;
+  /* 圓角規則：外圈圓角 = 內圈圓角 + 兩者的間距（內距加框線），內外兩條弧才會平行。
+     只有最裡面的 --radius-inner 和長條的 --radius-bar 是自己訂的，外面兩層都用算的；要調圓角或內距，改這裡就好。
+     --radius-control 是「目前這一層」的圓角：直接放在面板裡是 --radius-card，放進報表區塊裡是 --radius-inner。 */
+  --radius-bar: 0.125rem;
+  --radius-inner: 0.25rem;
+  --radius-card: calc(var(--radius-inner) + var(--block-padding) + var(--frame-width));
+  --radius: calc(var(--radius-card) + var(--panel-padding) + var(--panel-border-width));
+  --radius-control: var(--radius-card);
   /* 字級與字重：全站只用這幾階。 */
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
@@ -269,7 +276,7 @@ body::after {
   justify-content: center;
   min-inline-size: 0;
   min-block-size: 2.75rem;
-  border-radius: var(--radius-option);
+  border-radius: var(--radius-inner);
   text-decoration: none;
   color: var(--text);
   font-size: var(--text-md);
@@ -377,9 +384,8 @@ main {
   inset-inline-start: calc(var(--lens-x, 0px) - var(--lens-w, 0px) / 2);
   inline-size: var(--lens-w, 0px);
   block-size: var(--lens-h, 0px);
-  border: var(--frame-width) solid var(--control-line);
   border-radius: 999px;
-  background: var(--nav-well);
+  background-color: var(--nav-well);
 }
 
 /* Laid out at the size it has while held, and scaled down from there, so it is sharpest when it is seen. */
@@ -489,10 +495,10 @@ main {
   justify-self: start;
   max-inline-size: 100%;
   gap: 0.4rem;
-  padding: 0.25rem 0.45rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-option);
-  background: var(--control);
+  min-block-size: calc(2 * var(--radius-card));
+  padding: 0.25rem 0.6rem;
+  border-radius: var(--radius-card);
+  background-color: var(--control);
   color: var(--muted);
   font-size: var(--text-xs);
   line-height: 1.25;
@@ -547,6 +553,15 @@ h2 {
   line-height: 1.4;
 }
 
+/* 沒有框的文字往內縮，框才貼著外層（見 --text-inset）。 */
+.panel > :is(h2, .field-help, .feedback), form > :is(.field-help, .feedback),
+.file-group > :is(h3, .field-help, .feedback), .field-label,
+.report-content > :is(.report-headline, .report-hits, .report-meta),
+.report-block > :is(h3, .report-block-header, .report-meta, .report-hits, .validation-error-bars),
+.training-counts h4, .validation-error-overview > .validation-error-bars,
+.report-detail-content > .report-meta { padding-inline: var(--text-inset); }
+.panel > h2, .report-block > :is(h3, .report-block-header) { padding-block-start: var(--title-inset); }
+
 /* 標題下的說明緊貼標題，和下面的內容拉開。 */
 .panel > h2 + :is(.field-help, #report) { margin-block-start: calc(var(--text-gap) - var(--content-gap)); }
 
@@ -557,8 +572,9 @@ form, .measurement-fields, .report-content { gap: var(--content-gap); }
 .field { min-inline-size: 0; gap: var(--label-gap); }
 /* 已保存的檔案和新增檔案是兩件事，中間拉開。 */
 .file-group + form { margin-block-start: calc(var(--block-gap) - var(--content-gap)); }
-/* 選檔區的提示緊跟著選檔區，不要浮在選檔區和按鈕中間。 */
-form > .field-help { margin-block-start: calc(var(--label-gap) - var(--content-gap)); }
+/* 選檔區的說明緊跟著選檔區。 */
+#training-file-help { margin-block-end: calc(var(--label-gap) - var(--content-gap)); }
+#test-model-hint { margin-block-start: calc(var(--label-gap) - var(--content-gap)); }
 
 .field-label {
   display: flex;
@@ -582,7 +598,6 @@ small, .field-help, .file-meta, .report-meta {
 input, select, button { font: inherit; }
 
 .field input, select {
-  --inner-rim-tint: var(--control-line);
   inline-size: 100%;
   min-inline-size: 0;
   min-block-size: 2.75rem;
@@ -620,19 +635,13 @@ select { appearance: none; padding-inline-end: 2rem; cursor: pointer; }
     .select-wrap:has(> #measured-status)::after { display: none; }
 
     #measured-status {
+      --picker-padding: 0.375rem;
       --measured-press-color: color-mix(in srgb, var(--surface-card), var(--accent) 10%);
       align-items: center;
       padding-inline-end: 1rem;
     }
 
-    @media (hover: hover) {
-      #measured-status:hover { --inner-rim-tint: var(--control-line); }
-    }
-
-    #measured-status:open {
-      --inner-rim-tint: var(--control-line);
-      background-color: var(--surface-card);
-    }
+    #measured-status:open { background-color: var(--surface-card); }
 
     #measured-status:active {
       --inner-rim-tint: var(--accent);
@@ -656,9 +665,9 @@ select { appearance: none; padding-inline-end: 2rem; cursor: pointer; }
       position-try: normal none;
       max-block-size: min(9.5rem, 58dvh);
       margin-block: 0.375rem;
-      padding: calc(0.3rem + 1px - var(--frame-width));
+      padding: var(--picker-padding);
       border: var(--frame-width) solid var(--control-line);
-      border-radius: var(--radius-overlay);
+      border-radius: var(--radius-card);
       background: var(--surface);
       color: var(--text);
       box-shadow: 0 10px 26px rgb(0 0 0 / 38%);
@@ -678,7 +687,7 @@ select { appearance: none; padding-inline-end: 2rem; cursor: pointer; }
       align-items: center;
       min-block-size: 2.75rem;
       padding: 0.45rem 0.75rem;
-      border-radius: var(--radius-option);
+      border-radius: calc(var(--radius-card) - var(--frame-width) - var(--picker-padding));
       cursor: pointer;
     }
 
@@ -724,14 +733,12 @@ select { appearance: none; padding-inline-end: 2rem; cursor: pointer; }
 /* ---- 選檔區 ---- */
 
 .file-picker {
-  --inner-rim-tint: var(--control-line);
   position: relative;
   display: flex;
   align-items: center;
   gap: 1rem;
-  min-block-size: 4.55rem;
-  padding: 0.75rem 1rem;
-  border-radius: var(--radius-overlay);
+  padding: var(--block-padding);
+  border-radius: var(--radius-card);
   background: var(--control);
   transition: background-color var(--motion-color), border-color var(--motion-color), scale var(--motion-spatial);
 }
@@ -744,7 +751,7 @@ select { appearance: none; padding-inline-end: 2rem; cursor: pointer; }
   box-shadow: inset 0 2px 6px rgb(0 0 0 / 34%);
   transition: none;
 }
-.file-picker:has(input:disabled) { --inner-rim-tint: var(--line); background-color: var(--control); }
+.file-picker:has(input:disabled) { background-color: var(--control); }
 .file-picker:has(input:disabled) .file-title { color: var(--muted); }
 
 .file-picker input {
@@ -764,11 +771,11 @@ select { appearance: none; padding-inline-end: 2rem; cursor: pointer; }
   display: grid;
   place-items: center;
   flex: none;
-  inline-size: 2.15rem;
-  block-size: 2.15rem;
-  border: var(--frame-width) solid var(--control-line);
-  border-radius: var(--radius-option);
-  background: var(--raised);
+  align-self: stretch;
+  inline-size: 3rem;
+  min-block-size: 3rem;
+  border-radius: var(--radius-inner);
+  background-color: var(--raised);
   color: var(--accent);
 }
 
@@ -819,7 +826,6 @@ button {
 form > button[type="submit"], .action-button--secondary { inline-size: 100%; }
 
 .action-button {
-  --inner-rim-tint: color-mix(in srgb, var(--control-line), var(--accent) 45%);
   --action-hover: var(--raised-hover);
   --action-pressed: var(--surface-card);
   --action-pressed-border: var(--accent);
@@ -829,12 +835,11 @@ form > button[type="submit"], .action-button--secondary { inline-size: 100%; }
   --action-hover: var(--surface-card);
   --action-pressed: color-mix(in srgb, var(--surface-card), var(--accent) 16%);
   --action-pressed-border: color-mix(in srgb, var(--control-line), var(--accent) 18%);
-  --inner-rim-tint: var(--line);
   background-color: var(--control);
   color: var(--text);
 }
 
-button:disabled { --inner-rim-tint: var(--line); background-color: var(--control); color: var(--disabled-text); cursor: default; }
+button:disabled { background-color: var(--control); color: var(--disabled-text); cursor: default; }
 
 @media (hover: hover) {
   .action-button:not(:disabled):hover { background-color: var(--action-hover); }
@@ -872,8 +877,8 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 /* ---- 預測結果 ---- */
 
 .result-box, .report-empty {
-  padding: 1rem;
-  border-radius: var(--radius-overlay);
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-card);
   background: var(--control);
   color: var(--muted);
   font-size: var(--text-sm);
@@ -884,102 +889,216 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 .result-label { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 #prediction-result[data-state="ready"] { background-color: var(--surface-card); }
 #prediction-result[data-state="error"] { background-color: var(--error-bg); }
+#prediction-result {
+  --chart-track: var(--control);
+  /* 長條會貼到下面兩個角，留白照圓角規則反推。 */
+  padding: calc(var(--radius-card) - var(--frame-width) - var(--radius-bar));
+}
+#prediction-status { font-weight: inherit; }
 #prediction-result[data-state="ready"] #prediction-status {
   color: var(--text);
-  font-size: var(--text-display);
+  font-size: var(--text-hero);
   font-weight: var(--weight-bold);
-  line-height: 1.35;
+  line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
 
-.prediction-chance, .prediction-validity { color: var(--text); font-weight: var(--weight-semibold); }
-.prediction-note { color: var(--muted); font-size: var(--text-sm); }
-/* 分成兩組：上面是落在哪，下面是可不可信；組內靠近，組間拉開。 */
-#prediction-result { gap: var(--text-gap); }
-#prediction-result > .prediction-validity { margin-block-start: var(--label-gap); }
+/* 大座標右邊用兩行白話說明兩個數字的意思，中間一條細線隔開。 */
+.prediction-answer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--text-gap) 1rem; }
+#prediction-place { color: var(--text); font-size: var(--text-md); font-weight: var(--weight-semibold); line-height: 1.5; }
+#prediction-place:empty { display: none; }
+#prediction-place:has(> span) { padding-inline-start: 1rem; border-inline-start: 1px solid var(--control-line); }
+#prediction-place > span { display: block; }
+#prediction-place small { margin-inline-end: 0.25rem; }
 
-/* 有效球機率很低：整塊改成提醒色，座標退成次要資訊。 */
-#prediction-result[data-validity="unlikely"] { background-color: var(--notice-bg); }
-#prediction-result[data-validity="unlikely"] .prediction-validity { color: var(--notice-text); }
-#prediction-result[data-state="ready"][data-validity="unlikely"] :is(#prediction-status, .prediction-chance) { color: var(--muted); }
-
-#prediction-heatmap-grid.is-unlikely .prediction-heatmap-valid {
-  background-color: color-mix(in srgb, var(--control), var(--heatmap-peak) calc(var(--heatmap-strength, 0) * 30%));
-  color: var(--muted);
+#prediction-meters {
+  margin-block-start: var(--text-gap);
+  padding-block-start: var(--content-gap);
+  border-block-start: 1px solid var(--line);
+  color: var(--text);
 }
-#prediction-heatmap-grid.is-unlikely #prediction-heatmap-marker { border-style: dashed; border-color: var(--muted); }
+#prediction-meters .validation-error-value { font-size: var(--text-number); font-weight: var(--weight-bold); line-height: 1.2; }
+#prediction-meters .validation-error-series { row-gap: var(--text-gap); }
+.prediction-note { color: var(--muted); font-size: var(--text-sm); }
+
+/* 有效球機率偏低：那一條改成提醒色；極可能無效時整塊都改，格子退成次要資訊。 */
+#prediction-result:is([data-validity="uncertain"], [data-validity="unlikely"]) #prediction-validity {
+  --axis-chart-fill: var(--notice-text);
+  color: var(--notice-text);
+}
+#prediction-result[data-validity="unlikely"] { background-color: var(--notice-bg); }
+#prediction-result[data-state="ready"][data-validity="unlikely"] #prediction-status { color: var(--notice-text); font-size: var(--text-display); }
+#prediction-result[data-validity="unlikely"] #prediction-place { color: var(--muted); }
+#prediction-result[data-validity="unlikely"] #prediction-chance { --axis-chart-fill: var(--chart-secondary); color: var(--muted); }
+
+.prediction-facts { margin: 0; }
+.prediction-facts dd { color: var(--text); font-weight: var(--weight-semibold); }
 
 /* ---- 預測落點熱圖 ---- */
 
+/* 球和數字的大小跟著球桌寬度（cqi）縮放，螢幕再窄也放得進格子。 */
 .prediction-heatmap {
+  container-type: inline-size;
   gap: var(--content-gap);
   margin: 0;
-  /* 留白比其他卡片少一點，讓格子大一點，裡面的座標和機率才不會擠。 */
-  padding: clamp(0.875rem, 1.25vw, 1.25rem);
+  padding: var(--block-padding);
+  padding-block-start: 1.5rem; /* 球網和上框線拉開一點 */
 }
 
+/* 半張球桌：上面是球網，左邊和下面是座標。外觀和訓練頁的落點表同一套：深黑底、每格有框。 */
 #prediction-heatmap-grid {
+  --court-gap: clamp(3px, 1.4cqi, 6px);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--text-gap) 0.625rem;
+  inline-size: min(100%, 30rem);
+  justify-self: center;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.prediction-axis-name { grid-column: 1; align-self: center; }
+
+/* 網子只用細線帶過。 */
+.prediction-net {
+  grid-column: 2;
+  display: grid;
+  place-items: center;
+  block-size: 1.625rem;
+  border-radius: var(--radius-inner);
+  background-color: var(--control);
+}
+.prediction-net::before {
+  content: "";
+  grid-area: 1 / 1;
+  place-self: stretch;
+  background:
+    repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px 6px),
+    repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px 6px);
+  opacity: 0.7;
+}
+.prediction-net > span { grid-area: 1 / 1; z-index: 1; padding-inline: 0.5rem; background: var(--control); color: var(--text); }
+
+.prediction-axis { display: grid; place-items: center; font-size: var(--text-sm); }
+#prediction-axis-x { grid-column: 1; grid-template-rows: repeat(5, minmax(0, 1fr)); }
+#prediction-axis-y { grid-column: 2; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-inline: calc(var(--court-gap) / -2); }
+.prediction-axis > span { inline-size: 1.5rem; border-radius: var(--radius-inner); line-height: 1.5rem; }
+/* 猜中的那一列、那一欄，座標跟著亮起來，對照左邊的 (X, Y)。 */
+.prediction-axis > .is-active { background: var(--accent); color: var(--accent-on); font-weight: var(--weight-bold); }
+
+/* 四周留半個格距，球的位置才會剛好對上格子；左右再用負邊距收掉，格子才會和球網切齊。 */
+.prediction-court {
   position: relative;
   isolation: isolate;
   display: grid;
-  grid-template: repeat(7, minmax(0, 1fr)) / repeat(7, minmax(0, 1fr));
-  inline-size: min(100%, 24rem);
+  grid-template: repeat(5, minmax(0, 1fr)) / repeat(5, minmax(0, 1fr));
+  gap: var(--court-gap);
+  margin-inline: calc(var(--court-gap) / -2);
+  padding: calc(var(--court-gap) / 2);
   aspect-ratio: 1;
-  justify-self: center;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-option);
 }
 
 .prediction-heatmap-cell {
   display: grid;
   place-items: center;
-  border-inline-end: 1px solid var(--line);
-  border-block-end: 1px solid var(--line);
-  background: var(--surface-quiet);
-  color: var(--text);
-  font-size: clamp(0.625rem, 1.85vw, 0.8125rem);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.2;
-  white-space: nowrap;
+  min-inline-size: 0;
+  border-radius: var(--radius-inner);
+  font-size: clamp(0.6875rem, 4.6cqi, 1rem);
+  font-weight: var(--weight-semibold);
 }
 
-.prediction-heatmap-cell:nth-of-type(7n) { border-inline-end: 0; }
-.prediction-heatmap-cell:nth-of-type(n + 43) { border-block-end: 0; }
-
-.prediction-heatmap-valid, #landing-grid tbody td, .correlation {
+.prediction-heatmap-cell, #landing-grid tbody td, .correlation {
   --heatmap-fill: color-mix(in srgb, var(--control), var(--heatmap-peak) calc(var(--heatmap-strength, 0) * 100%));
   background-color: var(--heatmap-fill);
   color: var(--heatmap-text, var(--text));
 }
 
+.prediction-court .prediction-heatmap-cell, #landing-grid tbody td {
+  /* 空格的框和其他內框一樣亮；底色越淺，框跟著變亮，才不會和底色混在一起。 */
+  --inner-rim-image: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--heatmap-fill), white 50%),
+    color-mix(in srgb, var(--heatmap-fill), white 37%)
+  );
+}
+
 .is-light-cell { --heatmap-text: var(--accent-on); }
 
-.prediction-heatmap-valid { align-content: center; }
-.prediction-heatmap-valid > * { position: relative; z-index: 1; }
-.prediction-heatmap-valid > strong:empty { display: none; }
+.prediction-heatmap-cell.is-predicted {
+  box-shadow: 0 0 0 1px var(--text);
+  font-size: clamp(0.6875rem, 5.2cqi, 1.1875rem);
+  font-weight: var(--weight-bold);
+  z-index: 1;
+}
 
-.prediction-heatmap-cell:not(.prediction-heatmap-valid) { color: var(--muted); }
-.prediction-heatmap-valid.is-predicted { box-shadow: inset 0 0 0 2px var(--text); }
-#prediction-heatmap-grid.is-unlikely .is-predicted { box-shadow: inset 0 0 0 2px var(--muted); }
+/* 桌球：白球加深色邊，落在亮格或暗格都看得到。 */
+.prediction-ball {
+  display: inline-block;
+  flex: none;
+  inline-size: clamp(0.5rem, 4.2cqi, 0.9375rem);
+  aspect-ratio: 1;
+  border: 2px solid var(--control);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--muted);
+}
 
 #prediction-heatmap-marker {
   position: absolute;
-  /* Measure offsets from the inner 5×5 grid, starting at cell (1,1). */
-  grid-area: 2 / 2 / 7 / 7;
-  inline-size: clamp(25px, 7vw, 34px);
-  aspect-ratio: 1;
-  border: 2px solid var(--text);
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px var(--accent-on);
+  z-index: 2;
   translate: -50% -50%;
   pointer-events: none;
+}
+
+/* 落地時擴散的那一圈，平常看不見。 */
+#prediction-heatmap-marker::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border: 1.5px solid var(--control);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #fff;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* 等球碰到桌面，格子才亮。 */
+  .prediction-court:has(.is-predicted) .prediction-heatmap-cell {
+    transition: background-color var(--press-release) 290ms, box-shadow var(--press-release) 290ms;
+  }
+}
+
+/* 極可能無效：整張圖和球一起退淡。 */
+#prediction-heatmap-grid.is-unlikely .prediction-heatmap-cell {
+  --heatmap-fill: color-mix(in srgb, var(--control), var(--heatmap-peak) calc(var(--heatmap-strength, 0) * 30%));
+  color: var(--muted);
+}
+#prediction-heatmap-grid.is-unlikely .is-predicted { box-shadow: 0 0 0 1px var(--muted); }
+#prediction-heatmap-grid.is-unlikely .is-active { background: var(--raised); color: var(--muted); }
+#prediction-heatmap-grid.is-unlikely .prediction-ball { background: var(--muted); }
+
+.prediction-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 1.25rem;
+}
+.prediction-legend > span { display: inline-flex; align-items: center; gap: 0.375rem; white-space: nowrap; }
+.prediction-ramp {
+  inline-size: 3.5rem;
+  block-size: 0.7rem;
+  border: 1px solid var(--control-line);
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--control), var(--heatmap-peak));
 }
 
 /* ---- 報表共用版面 ---- */
 
 .report-content { grid-template-columns: minmax(0, 1fr); }
-:is(#report, #training-data-summary) { --inner-rim-tint: var(--control-line); }
 
 .report-block, .report-block-header, .report-detail-content, .validation-error-overview {
   display: grid;
@@ -987,9 +1106,10 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 }
 
 .report-block {
+  --radius-control: var(--radius-inner);
   gap: var(--content-gap);
   padding: var(--block-padding);
-  border-radius: var(--radius-overlay);
+  border-radius: var(--radius-card);
   background-color: var(--surface);
 }
 
@@ -1096,7 +1216,7 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   justify-items: center;
   gap: 0.125rem;
   min-block-size: clamp(2.75rem, 4vw, 3.125rem);
-  border-radius: var(--radius-option);
+  border-radius: var(--radius-inner);
   background-color: var(--control);
 }
 
@@ -1138,14 +1258,14 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   font-variant-numeric: tabular-nums;
 }
 
-.model-result-scores > div {
+.model-result-scores > div, .prediction-facts > div {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--label-gap);
   color: var(--muted);
 }
 
-.model-result-scores dd { margin: 0; }
+:is(.model-result-scores, .prediction-facts) dd { margin: 0; }
 .model-result-scores .is-winner { color: var(--text); font-weight: var(--weight-semibold); }
 
 /* ---- 誤差比較長條 ---- */
@@ -1281,7 +1401,7 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   display: block;
   block-size: 0.7rem;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: var(--radius-bar);
   background: var(--chart-track);
 }
 
@@ -1398,14 +1518,8 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 #landing-grid th, #landing-grid thead td { color: var(--muted); font-size: clamp(0.6875rem, 2.8cqi, 0.875rem); }
 
 #landing-grid tbody td {
-  /* 框線比自己的底色亮一階，深的格子和淺的格子才都看得到框。 */
-  --inner-rim-image: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--heatmap-fill), white 52%),
-    color-mix(in srgb, var(--heatmap-fill), white 22%)
-  );
   padding-block: clamp(0.45rem, 1.6cqi, 0.9rem);
-  border-radius: var(--radius-option);
+  border-radius: var(--radius-inner);
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
@@ -1476,7 +1590,7 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   isolation: isolate;
   block-size: 0.7rem;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: var(--radius-bar);
   background: var(--chart-track);
 }
 
@@ -1519,19 +1633,22 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 
 /* ---- 所有內框共用的邊框 ---- */
 
-.panel :where(
-  .file-list, .selected-file, .file-picker, .action-button,
+/* 全部同一組亮度（上緣稍亮、下緣稍暗）；只有按下、滑過、填錯時才用 --inner-rim-tint 換顏色。 */
+:is(.panel, .site-header, .bottom-navigation) :where(
+  .model-state, .nav-well,
+  .file-list, .selected-file, .file-picker, .file-icon, .action-button,
   .training-count, .landing-coverage, .axis-chart, .landing-heatmap, .pearson-chart,
   .report-block, .fold-cell, .model-result, #landing-grid tbody td,
+  .prediction-net, .prediction-heatmap-cell,
   .table-wrap, .report-details > summary,
   .field input, .field select, .result-box, .report-empty
 ) {
   --inner-rim-image: linear-gradient(
     to bottom,
-    color-mix(in srgb, var(--inner-rim-tint, var(--line)) 64%, var(--accent) 28%),
-    color-mix(in srgb, var(--inner-rim-tint, var(--line)) 81%, var(--surface) 8%)
+    color-mix(in srgb, var(--inner-rim-tint, var(--control-line)), white 17%),
+    color-mix(in srgb, var(--inner-rim-tint, var(--control-line)), black 5%)
   );
-  border: var(--frame-width) solid var(--inner-rim-tint, var(--line));
+  border: var(--frame-width) solid var(--inner-rim-tint, var(--control-line));
 
   @media (forced-colors: none) and (prefers-contrast: no-preference) {
     @supports (background-clip: border-area) {
@@ -1574,15 +1691,16 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
     justify-content: flex-start;
     gap: var(--content-gap);
     min-block-size: calc(100dvh - var(--gap) * 2);
-    padding: 1.25rem;
+    padding: var(--panel-padding);
     /* 系統名稱（高 2.75rem）的中線對齊右邊面板標題的中線。 */
-    padding-block-start: calc(var(--panel-padding) + var(--text-xl) * 0.7 - 1.375rem);
+    padding-block-start: calc(var(--panel-padding) + var(--title-inset) + var(--text-xl) * 0.7 - 1.375rem);
     border-radius: var(--radius);
     background: var(--panel-background);
     box-shadow: var(--panel-shadow);
   }
 
-  .brand { justify-content: flex-start; text-align: start; text-wrap: initial; }
+  /* 系統名稱和下面的導覽文字左邊對齊。 */
+  .brand { justify-content: flex-start; padding-inline-start: 0.8rem; text-align: start; text-wrap: initial; }
 
   .site-header .site-navigation {
     display: grid;
@@ -1590,11 +1708,17 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
     grid-auto-rows: 1fr;
   }
 
+  /* 模型狀態放在最底下，和選單一樣寬：左邊是名稱、右邊是狀態，文字和選單左邊對齊。 */
   .model-state {
     order: 1;
-    align-self: flex-start;
+    justify-content: space-between;
+    min-block-size: 2.75rem;
     margin-block-start: auto;
+    padding-inline: calc(0.8rem - var(--frame-width));
+    font-size: var(--text-sm);
   }
+  .model-state strong { gap: 0.4rem; }
+  .model-state strong::before { inline-size: 0.45rem; block-size: 0.45rem; }
 
   main { padding-block-start: 0; }
   main::before { content: ""; }
@@ -1602,17 +1726,44 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 }
 
 @media (min-width: 68rem) {
-  .workspace {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: stretch;
-  }
-  #training-data-summary, #report-section, #test-result, #measurement { grid-column: 1 / -1; }
+  /* 內容少的面板橫跨整排，裡面分左右兩欄：不和高度不同的面板並排，底下就不會空一塊。 */
+  #training, #test-form, #measurement { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :is(#training, #measurement) > :not(.file-group, form, .measurement-fields, .result-box) { grid-column: 1 / -1; }
+  .measurement-fields { align-self: end; }
 
-  /* 實測落點橫跨整排：左邊填結果、右邊看比對，不讓下拉選單拉成整排寬。 */
-  #measurement {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* 訓練資料：左邊已保存的檔案、右邊加新檔案，兩個框和兩顆按鈕各自切齊。 */
+  .file-group + form { margin-block-start: 0; }
+  #training > .file-group, #training-form { grid-template-rows: auto minmax(0, 1fr); }
+  #saved-files-empty { display: grid; place-content: center; }
+  #training .file-picker { flex-direction: column; gap: var(--label-gap); text-align: center; }
+
+  /* 獨立測試：左邊選檔案、右邊兩顆按鈕。 */
+  #test-form > .file-picker { grid-row: 1 / span 2; }
+  #test-form > button { grid-column: 2; }
+  #evaluate-button { grid-row: 1; }
+  #clear-test-file { grid-row: 2; }
+  #test-form > p { grid-column: 1 / -1; }
+
+  .file-picker { justify-content: center; }
+  .file-icon { align-self: center; }
+
+  /* 落點預測：左右兩塊等高，結果框和球桌的框各自撐滿剩下的高度。
+     球桌是正方形，寬 31rem 時和左邊差不多高，所以寬度先給它，左邊用剩下的。 */
+  #prediction-view { grid-template-columns: minmax(20rem, 1fr) minmax(0, 31rem); align-items: stretch; }
+  #measurement { grid-column: 1 / -1; }
+  #prediction { grid-template-rows: auto auto minmax(0, 1fr); }
+  #prediction-heatmap { grid-template-rows: auto minmax(0, 1fr); }
+  #prediction-result[data-state="ready"], .prediction-heatmap { align-content: space-between; }
+
+  /* 還沒有結果時，提示放在框的正中間。 */
+  #prediction-result:not([data-state="ready"]) { grid-template-rows: auto minmax(0, 1fr); }
+  #prediction-result:not([data-state="ready"]) .prediction-answer { place-content: center; text-align: center; }
+
+  /* 展開詳細數字時只有左邊變長，球桌維持原本的高度；收合時等左邊縮完再恢復等高。 */
+  #prediction-view:has(#prediction-details[open]:not([hidden])) #prediction-heatmap { align-self: start; transition: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    #prediction-heatmap { transition: align-self calc(var(--motion-expand) + 50ms) step-end allow-discrete; }
   }
-  #measurement > :is(h2, h2 + .field-help) { grid-column: 1 / -1; }
 }
 
 @media (max-width: 38rem) {
@@ -1694,7 +1845,6 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
     align-self: start;
     justify-self: center;
     grid-row: 2;
-    border-radius: var(--radius-control);
     transition: opacity var(--header-status-fade) var(--motion-exit);
   }
 
@@ -1804,5 +1954,6 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   :focus-visible, .file-picker:has(input:focus-visible) { outline-color: Highlight; }
   select { appearance: auto; }
   .select-wrap::after { display: none; }
-  #prediction-heatmap-marker { border-color: CanvasText; box-shadow: none; forced-color-adjust: none; }
+  .prediction-ball { border-color: CanvasText; box-shadow: none; forced-color-adjust: none; }
+  .prediction-ramp, .prediction-heatmap-cell { forced-color-adjust: none; }
 }

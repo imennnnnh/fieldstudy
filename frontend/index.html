@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>桌球發球機落點預測</title>
-  <link rel="stylesheet" href="/static/styles.css?v=133">
+  <link rel="stylesheet" href="/static/styles.css?v=150">
   <script src="/static/report.js?v=2" defer></script>
   <script src="/static/navigation.js?v=1" defer></script>
-  <script src="/static/app.js?v=63" defer></script>
+  <script src="/static/app.js?v=67" defer></script>
 </head>
 <body>
   <div id="page-start" aria-hidden="true"></div>
@@ -35,11 +35,12 @@
           <div class="file-group">
             <h3 id="uploaded-files-heading">已保存的訓練檔案</h3>
             <ul class="file-list" id="uploaded-files" aria-labelledby="uploaded-files-heading" tabindex="0" hidden></ul>
-            <p class="field-help" id="saved-files-empty" hidden>尚無已保存的檔案</p>
+            <p class="report-empty" id="saved-files-empty" hidden>尚無已保存的檔案</p>
             <p class="feedback error" id="saved-files-error" role="status"></p>
             <button class="action-button action-button--secondary" id="clear-training-files" type="button" disabled>清除已上傳資料</button>
           </div>
           <form id="training-form">
+            <p class="field-help" id="training-file-help">只選新收集的 Excel，訓練時會自動合併已保存的檔案</p>
             <label class="file-picker" for="files">
               <span class="file-icon" aria-hidden="true"></span>
               <span class="file-copy">
@@ -52,7 +53,6 @@
               <h3 id="selected-files-heading">本次新增</h3>
               <ul class="file-list" id="selected-files" aria-labelledby="selected-files-heading" tabindex="0"></ul>
             </div>
-            <p class="field-help" id="training-file-help">只選新收集的 Excel，訓練時會自動合併已保存的檔案</p>
             <p id="train-file-error" class="feedback error" role="status"></p>
             <button class="action-button" id="train-button" type="submit" disabled>啟動訓練</button>
           </form>
@@ -316,24 +316,53 @@
             <button class="action-button" id="predict-button" type="submit" disabled>預測落點</button>
           </form>
           <div id="prediction-result" class="result-box" aria-live="polite" aria-atomic="true">
-            <p class="result-label" id="prediction-label">預測落在這一格</p>
-            <p id="prediction-status">等待訓練迴歸模型</p>
-            <p id="prediction-chance" class="prediction-chance" hidden></p>
-            <p id="prediction-exact" class="prediction-note" hidden></p>
-            <p id="prediction-validity" class="prediction-validity" hidden></p>
+            <p class="result-label">預測結果</p>
+            <p class="prediction-answer">
+              <strong id="prediction-status">等待訓練迴歸模型</strong>
+              <span id="prediction-place"></span>
+            </p>
+            <ul id="prediction-meters" class="validation-error-bars" role="list" hidden>
+              <li class="validation-error-series" id="prediction-validity">
+                <span id="prediction-validity-label">有效球機率</span>
+                <span class="validation-error-value"></span>
+                <span class="axis-chart-track" aria-hidden="true"><span class="axis-chart-bar"></span></span>
+              </li>
+              <li class="validation-error-series" id="prediction-chance">
+                <span>有效球落在這一格</span>
+                <span class="validation-error-value"></span>
+                <span class="axis-chart-track" aria-hidden="true"><span class="axis-chart-bar"></span></span>
+              </li>
+            </ul>
             <p id="prediction-measured" class="prediction-note" hidden></p>
-            <p id="prediction-reliability" class="prediction-note" hidden></p>
           </div>
+          <details class="report-details" id="prediction-details" hidden>
+            <summary>查看詳細數字</summary>
+            <div class="report-detail-content">
+              <dl class="result-box prediction-facts" id="prediction-facts"></dl>
+              <p id="prediction-reliability" class="report-meta"></p>
+            </div>
+          </details>
         </section>
 
         <section class="panel" id="prediction-heatmap" aria-labelledby="prediction-heatmap-heading">
           <h2 id="prediction-heatmap-heading">預測落點熱圖</h2>
           <figure class="result-box prediction-heatmap">
             <div id="prediction-heatmap-grid" role="img"
-              aria-label="球員 A 視角，上方是球網。中央五乘五格為有效落點，X 往下增加，Y 往右增加，左上是（1，1），右下是（5，5）。外圈為界外示意。">
-              <span id="prediction-heatmap-marker" hidden></span>
+              aria-label="球員 A 視角的半張球桌，上方是球網，分成五乘五格。X 是前後，往下增加；Y 是左右，往右增加。左上是（1，1），右下是（5，5）。格子裡的數字是有效球落在那一格的機率。">
+              <span class="prediction-axis-name">前後</span>
+              <span class="prediction-net"><span>球網</span></span>
+              <span class="prediction-axis" id="prediction-axis-x"></span>
+              <span class="prediction-court" id="prediction-court">
+                <span class="prediction-ball" id="prediction-heatmap-marker" hidden></span>
+              </span>
+              <span class="prediction-axis-name">左右</span>
+              <span class="prediction-axis" id="prediction-axis-y"></span>
             </div>
-            <figcaption class="field-help">數字是有效球落在那一格的機率，越亮越高，5% 以下不寫。圓圈是預測落點，亮框是猜的那一格，外圈是界外</figcaption>
+            <figcaption class="prediction-legend">
+              <span><span class="prediction-ball" aria-hidden="true"></span>預測落點</span>
+              <span>機率低<span class="prediction-ramp" aria-hidden="true"></span>高</span>
+              <span>空格不到 5%</span>
+            </figcaption>
           </figure>
         </section>
 

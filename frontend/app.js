@@ -17,6 +17,7 @@ const predictionResult = byId("prediction-result");
 const predictionHeatmap = byId("prediction-heatmap-grid");
 const predictionMarker = byId("prediction-heatmap-marker");
 const heatmapCells = [];
+const heatmapAxes = { x: [], y: [] };
 const phases = {
   uploading: "上傳資料",
   reading: "讀取、驗證與展開",
@@ -34,6 +35,9 @@ const UNLIKELY_VALID = 0.2;
 const UNCERTAIN_VALID = 0.5;
 // 熱圖上低於此值的機率不寫數字，畫面才看得出重點。
 const SMALLEST_SHOWN_CHANCE = 0.05;
+// 第 1～5 格的白話說法（球員 A 視角）。
+const DEPTH_NAMES = ["靠網", "偏靠網", "中段", "偏底線", "底線"];
+const SIDE_NAMES = ["最左", "偏左", "中間", "偏右", "最右"];
 
 let trainingActive = false;
 let lastJobStatus = null;
@@ -464,23 +468,15 @@ if (CSS.supports("appearance", "base-select") && CSS.supports("selector(::picker
 // ---- 單球預測：熱圖與結果 ----
 
 function buildPredictionHeatmap() {
-  // In Player A's view, X increases down the rows and Y increases across the columns.
-  const grid = document.createDocumentFragment();
-  for (let x = 0; x <= 6; x++) {
-    for (let y = 0; y <= 6; y++) {
-      const cell = make("div", "prediction-heatmap-cell");
-      if (x > 0 && x < 6 && y > 0 && y < 6) {
-        const chance = make("strong");
-        cell.classList.add("prediction-heatmap-valid");
-        cell.append(make("span", "", "(" + x + "," + y + ")"), chance);
-        heatmapCells.push({ x, y, cell, chance });
-      } else if (y === 3) {
-        cell.textContent = x === 0 ? "球網" : "球員 A";
-      }
-      grid.append(cell);
-    }
+  // 球員 A 視角：X 往下增加，Y 往右增加；座標寫在球桌邊上，格子裡只放機率。
+  for (const axis of ["x", "y"]) {
+    for (let index = 1; index <= 5; index++) heatmapAxes[axis].push(make("span", "", String(index)));
+    byId("prediction-axis-" + axis).append(...heatmapAxes[axis]);
   }
-  predictionHeatmap.append(grid);
+  for (let x = 1; x <= 5; x++) {
+    for (let y = 1; y <= 5; y++) heatmapCells.push({ x, y, cell: make("span", "prediction-heatmap-cell") });
+  }
+  byId("prediction-court").prepend(...heatmapCells.map(({ cell }) => cell));
 }
 
 function renderPredictionHeatmap(prediction) {
@@ -488,10 +484,13 @@ function renderPredictionHeatmap(prediction) {
   const target = prediction && predictedCell(prediction);
   const chances = prediction?.cell_probabilities;
   const highest = chances ? Math.max(...chances.flat()) : 1;
-  for (const { x, y, cell, chance } of heatmapCells) {
+  for (const axis of ["x", "y"]) {
+    heatmapAxes[axis].forEach((label, index) => label.classList.toggle("is-active", target?.[axis] === index + 1));
+  }
+  for (const { x, y, cell } of heatmapCells) {
     const value = chances?.[x - 1][y - 1] ?? 0;
-    cell.classList.toggle("is-predicted", Boolean(target) && target.x === x && target.y === y);
-    setText(chance, value >= SMALLEST_SHOWN_CHANCE ? wholePercent(value) : "");
+    cell.classList.toggle("is-predicted", target?.x === x && target.y === y);
+    setText(cell, value >= SMALLEST_SHOWN_CHANCE ? wholePercent(value) : "");
     if (prediction) {
       shadeHeatmapCell(cell, chances ? value / highest : 0);
     } else {
@@ -503,26 +502,28 @@ function renderPredictionHeatmap(prediction) {
   if (prediction) {
     predictionMarker.style.left = (prediction.y - 0.5) / 5 * 100 + "%";
     predictionMarker.style.top = (prediction.x - 0.5) / 5 * 100 + "%";
-    reveal(predictionMarker, { distance: 0, scale: 0.78 });
+    dropBall();
   }
 }
 
-// 「落在這一格的機率」一行：最可能的那一格，以及第二可能的格子。
-function renderPredictionChance(result) {
-  const line = byId("prediction-chance");
-  const chances = result?.cell_probabilities;
-  line.hidden = !chances;
-  if (!chances) {
-    setText(line, "");
-    return;
-  }
-  const cell = predictedCell(result);
-  const [second] = heatmapCells
-    .filter(({ x, y }) => x !== cell.x || y !== cell.y)
-    .map(({ x, y }) => ({ x, y, chance: chances[x - 1][y - 1] }))
-    .sort((left, right) => right.chance - left.chance);
-  setText(line, "落在這一格的機率 " + wholePercent(chances[cell.x - 1][cell.y - 1]) +
-    "，其次是 " + formatLanding(second.x, second.y) + " " + wholePercent(second.chance));
+// 球從球網那側落下、彈兩下停住；碰到桌面時擴散一圈，格子同時亮起來（延遲寫在 CSS）。
+function dropBall() {
+  if (!canAnimate(predictionMarker)) return;
+  stopAnimations(predictionMarker);
+  const fall = "cubic-bezier(0.5, 0, 0.9, 0.6)";
+  const rise = "cubic-bezier(0.1, 0.4, 0.5, 1)";
+  const height = (balls) => `-50% calc(-50% - ${balls * predictionMarker.offsetHeight}px)`;
+  animate(predictionMarker, [
+    { translate: height(6), scale: 1.5, opacity: 0, easing: fall },
+    { opacity: 1, offset: 0.2 },
+    { translate: height(0), scale: 1, offset: 0.42, easing: rise },
+    { translate: height(1.1), scale: 1.12, offset: 0.62, easing: fall },
+    { translate: height(0), scale: 1, offset: 0.8, easing: rise },
+    { translate: height(0.25), scale: 1.03, offset: 0.9, easing: fall },
+    { translate: height(0), scale: 1, opacity: 1 },
+  ], "effects", { duration: 700, easing: "linear" });
+  animate(predictionMarker, { scale: [0.6, 3.4], opacity: [0.9, 0] }, "effects",
+    { pseudoElement: "::after", delay: 290, duration: 520 });
 }
 
 function validityLevel(probability) {
@@ -531,49 +532,107 @@ function validityLevel(probability) {
   return probability < UNCERTAIN_VALID ? "uncertain" : "likely";
 }
 
-function renderPredictionValidity(probability) {
-  const level = validityLevel(probability);
-  const line = byId("prediction-validity");
-  const rate = level ? `有效球機率 ${wholePercent(probability)}` : "";
-  const notes = { unlikely: " · 極可能無效", uncertain: " · 可能無效", likely: "" };
-  setText(line, level ? rate + notes[level] : "");
-  line.hidden = !level;
-  if (level) predictionResult.dataset.validity = level;
-  else delete predictionResult.dataset.validity;
-  setText(byId("prediction-label"), level === "unlikely" ? "萬一落在桌上，大約在這一格" : "預測落在這一格");
-  predictionHeatmap.classList.toggle("is-unlikely", level === "unlikely");
+// 一眼要看到的答案：平常是落在哪一格，極可能無效時改成先講無效。
+function renderPredictionAnswer(result) {
+  const cell = predictedCell(result);
+  const landing = formatLanding(cell.x, cell.y);
+  const unlikely = validityLevel(result.valid_probability) === "unlikely";
+  showStatus("prediction-status", unlikely ? "極可能無效" : landing);
+  byId("prediction-place").replaceChildren(...(unlikely ? ["萬一落在桌上，大約在 " + landing] : [
+    make("span", "", make("small", "", "前後"), " " + DEPTH_NAMES[cell.x - 1]),
+    make("span", "", make("small", "", "左右"), " " + SIDE_NAMES[cell.y - 1]),
+  ]));
 }
 
-// 這組參數實測過就列出實測落點；可信度取同類預測（測過／沒測過）在訓練資料上的命中率。
-function renderPredictionEvidence(result) {
-  const measured = byId("prediction-measured");
-  const reliability = byId("prediction-reliability");
-  const cells = result?.measured ?? [];
-  const total = cells.reduce((sum, { balls }) => sum + balls, 0);
-  setText(measured, total
-    ? "已實測 " + total + " 球：" +
-      cells.map(({ x, y, balls }) => formatLanding(x, y) + " ×" + balls).join("、")
-    : "");
-  measured.hidden = !total;
+function renderPredictionMeters(result) {
+  const level = validityLevel(result?.valid_probability);
+  if (level) predictionResult.dataset.validity = level;
+  else delete predictionResult.dataset.validity;
+  predictionHeatmap.classList.toggle("is-unlikely", level === "unlikely");
+  setText(byId("prediction-validity-label"), level === "uncertain" ? "有效球機率（可能無效）" : "有效球機率");
 
-  const rate = result?.reliability;
-  // 已實測的命中率量的是同一次連發的重現性；改天重測同一組參數，實測資料顯示會明顯較低。
-  setText(reliability, rate
-    ? (total ? "同一次連發的球" : "這類預測") + "平均差 " + rate.mean_distance.toFixed(2) + " 格，約 " +
-      wholePercent(rate.within_one) + " 差 1 格以內、" + wholePercent(rate.same_cell) + " 猜中同一格" +
-      (total ? "；改天重測同一組參數，通常會差更多" : "")
+  const cell = result && predictedCell(result);
+  const meters = {
+    "prediction-validity": result?.valid_probability,
+    "prediction-chance": result?.cell_probabilities?.[cell.x - 1][cell.y - 1],
+  };
+  for (const [id, share] of Object.entries(meters)) {
+    byId(id).hidden = share == null;
+    if (share == null) continue;
+    setComparisonBar(id, wholePercent(share), share * 100 + "%");
+    const bar = byId(id).querySelector(".axis-chart-bar");
+    if (canAnimate(bar)) animate(bar, { translate: ["-100% 0", "0 0"] }, "spatial");
+  }
+  byId("prediction-meters").hidden = Object.values(meters).every((share) => share == null);
+}
+
+// 這組參數實測過就列出實測落點。
+function renderPredictionMeasured(cells = []) {
+  const line = byId("prediction-measured");
+  const total = cells.reduce((sum, { balls }) => sum + balls, 0);
+  setText(line, total
+    ? "實測過 " + total + " 球：" + cells.map(({ x, y, balls }) => formatLanding(x, y) + " ×" + balls).join("、")
     : "");
-  reliability.hidden = !rate;
+  line.hidden = !total;
+}
+
+// 展開詳細數字前先固定兩個框現在的高度：只有左邊往下長，剛按的那一列和球桌都不會移動。
+const balancedBoxes = [predictionResult, document.querySelector(".prediction-heatmap")];
+
+function releaseBoxHeights() {
+  for (const box of balancedBoxes) box.style.minBlockSize = "";
+}
+
+byId("prediction-details").querySelector("summary").addEventListener("click", () => {
+  if (byId("prediction-details").open) return;
+  const heights = balancedBoxes.map((box) => box.offsetHeight);
+  balancedBoxes.forEach((box, index) => { box.style.minBlockSize = heights[index] + "px"; });
+});
+window.addEventListener("resize", releaseBoxHeights);
+
+// 收在「查看詳細數字」裡；可信度取同類預測（測過／沒測過）在訓練資料上的命中率。
+function renderPredictionDetails(result) {
+  byId("prediction-details").hidden = !result;
+  releaseBoxHeights();
+  if (!result) return;
+  const facts = [["精確落點", formatLanding(result.x.toFixed(2), result.y.toFixed(2))]];
+  const chances = result.cell_probabilities;
+  if (chances) {
+    const cell = predictedCell(result);
+    const [second] = heatmapCells
+      .filter(({ x, y }) => x !== cell.x || y !== cell.y)
+      .map(({ x, y }) => ({ x, y, chance: chances[x - 1][y - 1] }))
+      .sort((left, right) => right.chance - left.chance);
+    facts.push(["第二可能的格子", formatLanding(second.x, second.y) + " " + wholePercent(second.chance)]);
+  }
+  const rate = result.reliability;
+  if (rate) {
+    facts.push(
+      ["過去平均差", rate.mean_distance.toFixed(2) + " 格"],
+      ["過去差 1 格以內", wholePercent(rate.within_one)],
+      ["過去猜中同一格", wholePercent(rate.same_cell)],
+    );
+  }
+  byId("prediction-facts").replaceChildren(...facts.map(([name, value]) =>
+    make("div", "", make("dt", "", name), make("dd", "", value))));
+  // 已實測的命中率量的是同一次連發的重現性；改天重測同一組參數，實測資料顯示會明顯較低。
+  setText(byId("prediction-reliability"), !rate ? "" : result.measured.length
+    ? "「過去」是同一次連發的球；改天重測同一組參數，通常會差更多"
+    : "「過去」是模型猜沒測過的參數時的成績");
+}
+
+function renderPrediction(result) {
+  renderPredictionMeters(result);
+  renderPredictionMeasured(result?.measured);
+  renderPredictionDetails(result);
+  renderPredictionHeatmap(result);
+  renderComparison();
 }
 
 function clearPrediction() {
   lastPrediction = null;
-  byId("prediction-exact").hidden = true;
-  renderPredictionChance(null);
-  renderPredictionHeatmap(null);
-  renderPredictionValidity(null);
-  renderPredictionEvidence(null);
-  renderComparison();
+  setText(byId("prediction-place"), "");
+  renderPrediction(null);
 }
 
 // ---- 單球預測：輸入與送出 ----
@@ -641,15 +700,8 @@ predictionForm.addEventListener("submit", async (event) => {
     if (revision !== predictionRevision) return;
     lastPrediction = result;
     predictionResult.dataset.state = "ready";
-    const cell = predictedCell(result);
-    showStatus("prediction-status", formatLanding(cell.x, cell.y));
-    setText(byId("prediction-exact"), "精確估計 " + formatLanding(result.x.toFixed(2), result.y.toFixed(2)));
-    byId("prediction-exact").hidden = false;
-    renderPredictionChance(result);
-    renderPredictionValidity(result.valid_probability);
-    renderPredictionEvidence(result);
-    renderPredictionHeatmap(result);
-    renderComparison();
+    renderPredictionAnswer(result);
+    renderPrediction(result);
   } catch (error) {
     if (revision !== predictionRevision) return;
     predictionResult.dataset.state = "error";
