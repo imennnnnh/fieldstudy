@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>桌球發球機落點預測</title>
-  <link rel="stylesheet" href="/static/styles.css?v=150">
-  <script src="/static/report.js?v=2" defer></script>
-  <script src="/static/navigation.js?v=1" defer></script>
-  <script src="/static/app.js?v=67" defer></script>
+  <link rel="stylesheet" href="/static/styles.css?v=168">
+  <script src="/static/report.js?v=3" defer></script>
+  <script src="/static/navigation.js?v=14" defer></script>
+  <script src="/static/app.js?v=70" defer></script>
 </head>
 <body>
   <div id="page-start" aria-hidden="true"></div>
@@ -59,26 +59,6 @@
           <p id="train-status" class="feedback" role="status"></p>
           <progress id="train-progress" aria-label="整體訓練進度" hidden></progress>
           <p id="data-counts" class="field-help"></p>
-        </section>
-
-        <section class="panel" id="independent-test" aria-labelledby="test-heading">
-          <h2 id="test-heading">獨立測試</h2>
-          <p class="field-help">拿模型沒看過的新資料來考它，考完再拿去訓練</p>
-          <form id="test-form">
-            <label class="file-picker" for="test-file">
-              <span class="file-icon" aria-hidden="true"></span>
-              <span class="file-copy">
-                <span class="file-title" id="test-file-label">選擇測試檔案</span>
-                <span class="file-meta" id="test-file-format">Excel (.xlsx) · 每次一份</span>
-              </span>
-              <input id="test-file" name="files" type="file" accept=".xlsx" required aria-labelledby="test-file-label" aria-describedby="test-file-format test-model-hint test-filename">
-            </label>
-            <p class="selected-file" id="test-filename"></p>
-            <p id="test-model-hint" class="field-help">請先完成訓練</p>
-            <button class="action-button" id="evaluate-button" type="submit" disabled>開始評估</button>
-            <button class="action-button action-button--secondary" id="clear-test-file" type="button" disabled>清除測試資料</button>
-          </form>
-          <p id="test-status" class="feedback" role="status"></p>
         </section>
 
         <section class="panel" id="training-data-summary" aria-labelledby="training-data-summary-heading" hidden>
@@ -183,7 +163,7 @@
         <section class="panel" id="report-section" aria-labelledby="report-heading">
           <h2 id="report-heading">模型成績</h2>
           <div id="report" class="report-content" hidden>
-            <p id="report-note" class="report-meta">五折驗證：每顆球都由沒學過它的模型來猜。正式模型用全部資料重訓，實際表現以獨立測試為準。</p>
+            <p id="report-note" class="report-meta">五折驗證：每顆球都由沒學過它的模型來猜。正式模型再用全部資料重訓。</p>
             <section class="report-block" aria-labelledby="validation-error-heading">
               <h3 id="validation-error-heading">落點預測有多準？</h3>
               <ul class="validation-error-bars" role="list">
@@ -271,23 +251,6 @@
             </section>
           </div>
           <p class="report-empty" id="report-status">等待訓練迴歸模型</p>
-        </section>
-
-        <section id="test-result" class="panel" aria-labelledby="test-result-heading" hidden>
-          <h2 id="test-result-heading">獨立測試結果</h2>
-          <div class="report-content">
-            <p class="report-headline">平均差 <strong id="test-distance"></strong> 格</p>
-            <p id="test-hits" class="report-hits"></p>
-            <p id="test-overlap" class="report-meta"></p>
-            <details class="report-details">
-              <summary>查看完整誤差指標</summary>
-              <div class="report-detail-content">
-                <p id="test-source" class="report-meta"></p>
-                <p id="test-count" class="report-meta"></p>
-                <div id="test-metrics"></div>
-              </div>
-            </details>
-          </div>
         </section>
       </section>
 

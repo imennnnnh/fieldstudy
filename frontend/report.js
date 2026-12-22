@@ -80,7 +80,7 @@ function formatCounts(counts) {
   const outcomes = "有效 " + number.format(counts.valid_balls) +
     " 球、無效 " + number.format(counts.invalid_balls) +
     " 球、缺測 " + number.format(counts.missing_balls) + " 球";
-  const total = counts.total_balls === undefined ? "" : "共 " + number.format(counts.total_balls) + " 球位，";
+  const total = "共 " + number.format(counts.total_balls) + " 球位，";
   const training = counts.training_balls === undefined ? "" :
     "。納入迴歸 " + number.format(counts.training_balls) + " 球，涵蓋 " +
     number.format(counts.training_groups) + " 組四參數" +

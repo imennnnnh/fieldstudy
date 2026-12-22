@@ -36,8 +36,6 @@ KEEP_RUNS = 3
 class PublishedRun:
     report: dict
     models: dict
-    # 訓練用過的四參數組合，獨立測試時用來提醒「這些球模型已經看過」。
-    settings: frozenset = frozenset()
     # 每組四參數實測過的有效落點，單球預測時列出給使用者對照。
     measured: dict = field(default_factory=dict)
     # 落點在 X、Y 軸散開的寬度，由留出球估計，用來計算單球預測的每格機率。
@@ -211,7 +209,7 @@ def load_bundle(directory, run_id):
         if not set(model.classes_) <= {0, 1}:
             raise ValueError("有效球機率模型的類別不符。")
         models["valid"] = model
-    return PublishedRun(report, models, frozenset(measured), measured, spreads)
+    return PublishedRun(report, models, measured, spreads)
 
 
 def publish(artifacts, run_id, models, records, report, training_files):

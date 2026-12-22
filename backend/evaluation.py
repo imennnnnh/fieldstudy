@@ -1,4 +1,4 @@
-"""計分：落點誤差、命中率、每格機率、有效球機率，以及用已發布的模型評估獨立測試活頁簿。"""
+"""計分：落點誤差、命中率、每格機率與有效球機率。"""
 
 from math import floor, hypot, sqrt
 from statistics import mean
@@ -7,9 +7,6 @@ import numpy as np
 from scipy.optimize import minimize_scalar
 from scipy.special import ndtr
 from sklearn.metrics import roc_auc_score
-
-from .excel_loader import DataError, is_valid, read_excel
-from .models import predict_axis
 
 
 # 有效球機率分段，用來檢查「機率說 20%」時實測是否真的大約兩成有效。
@@ -109,43 +106,4 @@ def summarize_validity(labels, probabilities, baseline):
         "baseline_brier": float(np.mean((baseline - labels) ** 2)),
         "auc": float(roc_auc_score(labels, probabilities)) if 0 < labels.sum() < labels.size else None,
         "bands": bands,
-    }
-
-
-def evaluate_test_workbook(published, source):
-    """對每顆有效實測球評分，並標出哪些球的四參數已用於訓練。"""
-    balls, counts = read_excel([source], lambda *args: None)
-    balls = [ball for ball in balls if is_valid(ball.landing)]
-    ball_counts = {
-        key: counts[key] for key in ("valid_balls", "invalid_balls", "missing_balls")
-    }
-    if not balls:
-        raise DataError("無有效球可評估", counts=ball_counts)
-
-    settings = list(dict.fromkeys(ball.parameters for ball in balls))
-    predicted = dict(zip(
-        settings, zip(*(predict_axis(published.models[axis], settings).tolist() for axis in "xy")), strict=True,
-    ))
-    records = []
-    unseen = []
-    for ball in balls:
-        x, y = predicted[ball.parameters]
-        record = {
-            "actual_x": ball.landing[0], "actual_y": ball.landing[1],
-            "predicted_x": x, "predicted_y": y,
-            **landing_errors(ball.landing, (x, y)),
-        }
-        records.append(record)
-        if ball.parameters not in published.settings:
-            unseen.append(record)
-    seen_balls = len(records) - len(unseen)
-    return {
-        "run_id": published.run_id,
-        "filename": source.filename,
-        "counts": ball_counts,
-        "evaluation": evaluate(records),
-        "hits": validation_hits(records),
-        "seen_balls": seen_balls,
-        # 只有部分球看過時，另外給「從未訓練過的球」的命中數，才能代表新資料的準確率。
-        "unseen": {"balls": len(unseen), **validation_hits(unseen)} if unseen and seen_balls else None,
     }

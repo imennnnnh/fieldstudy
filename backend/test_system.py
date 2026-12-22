@@ -648,91 +648,21 @@ class APITests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
 
-    async def test_independent_evaluation(self):
+    async def test_prediction_without_optional_models(self):
+        """正式模型沒有有效球機率、落點分布和命中率時，仍能預測落點，其餘欄位留空。"""
         app = create_app(self.root)
-        endpoint = "/api/evaluation"
+        parameters = b'{"angle":1,"position":2,"spin":3,"strength":4}'
         report = {"run_id": "test-run", "winners": {"x": "RFx", "y": "ETy"}}
-        rows = [EXCEL_HEADERS, ("A", 1, 2, 3, 4, "未過網", "(2,3)")]
-        files = [("獨立測試.xlsx", workbook_bytes(rows))]
         async with app.router.lifespan_context(app):
-            self.assertEqual(await request(app, "POST", endpoint), (409, {"error": "請先完成訓練"}))
+            self.assertEqual(
+                await request(app, "POST", "/api/predict", body=parameters), (409, {"error": "請先完成訓練"}),
+            )
             app.state.published = PublishedRun(report, {"x": FixedAxis(2.6), "y": FixedAxis(4.0)})
-            with (
-                patch("backend.app.train", side_effect=AssertionError("評估進入了訓練")),
-                patch("backend.app.stage_training_files", side_effect=AssertionError("評估保存了訓練檔")),
-                patch("backend.app.publish", side_effect=AssertionError("評估發布了模型")),
-            ):
-                status, result = await request(app, "POST", endpoint, **multipart(files))
-                self.assertEqual(status, 200)
-                self.assertEqual(result["run_id"], "test-run")
-                self.assertEqual(result["filename"], "獨立測試.xlsx")
-                self.assertEqual(result["counts"], dict(valid_balls=1, invalid_balls=1, missing_balls=3))
-                self.assertEqual(result["evaluation"]["balls"], 1)
-                for key, expected in (("mae", 0.6), ("mse", 0.36), ("rmse", 0.6)):
-                    self.assertAlmostEqual(result["evaluation"]["x"][key], expected)
-                    self.assertAlmostEqual(result["evaluation"]["y"][key], 1.0)
-                for metric in ("mean_distance", "rmse_distance"):
-                    self.assertAlmostEqual(result["evaluation"][metric], 1.36 ** 0.5)
-                self.assertEqual(result["hits"], {"same_cell": 0, "within_one": 0})
-                self.assertEqual((result["seen_balls"], result["unseen"]), (0, None))
-                self.assertEqual(await request(app, "GET", "/api/reports/latest"), (200, report))
-                status, prediction = await request(
-                    app, "POST", "/api/predict", body=b'{"angle":1,"position":2,"spin":3,"strength":4}',
-                )
-                self.assertEqual((status, prediction), (200, {
-                    "run_id": "test-run", "x": 2.6, "y": 4.0, "valid_probability": None,
-                    "cell_probabilities": None, "measured": [], "reliability": None,
-                }))
-                self.assertEqual((await request(app, "POST", endpoint, **multipart(files * 2)))[0], 400)
-
-            def evaluate_during_publication(published, _source):
-                app.state.published = PublishedRun({"run_id": "new-run"}, {})
-                return {"run_id": published.run_id}
-
-            with patch("backend.app.evaluate_test_workbook", side_effect=evaluate_during_publication):
-                self.assertEqual(
-                    await request(app, "POST", endpoint, **multipart(files)),
-                    (409, {"error": "正式模型已更新，請重新執行獨立測試。"}),
-                )
-
-    async def test_evaluation_flags_settings_used_in_training(self):
-        """已用於訓練的四參數會被標出，並另外計算從未訓練過的球。"""
-        models = {"x": FixedAxis(2.2), "y": FixedAxis(3.1)}
-        rows = [EXCEL_HEADERS, ("看過", 1, 2, 3, 4, "(2,3)", "(2,3)"), ("沒看過", 9, 2, 3, 4, "(4,3)", "(2,3)", "(2,3)")]
-        files = [("混合.xlsx", workbook_bytes(rows))]
-        app = create_app(self.root)
-        async with app.router.lifespan_context(app):
-            for settings, seen, unseen in [
-                (frozenset(), 0, None),
-                (frozenset({(1, 2, 3, 4)}), 2, {"balls": 3, "same_cell": 2, "within_one": 2}),
-                (frozenset({(1, 2, 3, 4), (9, 2, 3, 4)}), 5, None),
-            ]:
-                with self.subTest(seen=seen):
-                    app.state.published = PublishedRun({"run_id": "test-run"}, models, settings)
-                    status, result = await request(app, "POST", "/api/evaluation", **multipart(files))
-                    self.assertEqual(status, 200)
-                    self.assertEqual(result["hits"], {"same_cell": 4, "within_one": 4})
-                    self.assertEqual((result["seen_balls"], result["unseen"]), (seen, unseen))
-
-    async def test_zero_valid_evaluation_reports_counts(self):
-        app = create_app(self.root)
-        async with app.router.lifespan_context(app):
-            app.state.published = PublishedRun({"run_id": "test-run"}, {})
-            for invalid_count in (5, 0, 3):
-                with self.subTest(invalid_count=invalid_count):
-                    rows = [EXCEL_HEADERS, ("A", 1, 2, 3, 4, *(["未過網"] * invalid_count))]
-                    files = [("零顆有效球.xlsx", workbook_bytes(rows))]
-                    self.assertEqual(
-                        await request(app, "POST", "/api/evaluation", **multipart(files)),
-                        (422, {"error": "無有效球可評估", "counts": {
-                            "valid_balls": 0, "invalid_balls": invalid_count,
-                            "missing_balls": 5 - invalid_count,
-                        }}),
-                    )
-            missing_header = [("格式錯誤.xlsx", workbook_bytes([("測試編號",)]))]
-            status, error = await request(app, "POST", "/api/evaluation", **multipart(missing_header))
-            self.assertEqual((status, error["file"]), (422, "格式錯誤.xlsx"))
-            self.assertIn("找不到包含 10 個必要欄位", error["error"])
+            self.assertEqual(await request(app, "GET", "/api/reports/latest"), (200, report))
+            self.assertEqual(await request(app, "POST", "/api/predict", body=parameters), (200, {
+                "run_id": "test-run", "x": 2.6, "y": 4.0, "valid_probability": None,
+                "cell_probabilities": None, "measured": [], "reliability": None,
+            }))
 
     async def test_zero_valid_and_too_few_groups_report_counts(self):
         app = create_app(self.root)
@@ -940,9 +870,6 @@ class APITests(unittest.IsolatedAsyncioTestCase):
                     body=input_values.replace(b"13.0", b"13.000000000000001"),
                 )
                 self.assertEqual((status, error["field"]), (422, "仰角角度"))
-                status, tested = await request(app, "POST", "/api/evaluation", **multipart(files[:1]))
-                self.assertEqual(status, 200)
-                self.assertEqual((tested["seen_balls"], tested["unseen"]), (tested["evaluation"]["balls"], None))
                 broken = [*files[:2], ("壞檔.xlsx", b"bad data")]
                 self.assertEqual(
                     (await request(app, "POST", "/api/training", **multipart(broken)))[0], 202,
