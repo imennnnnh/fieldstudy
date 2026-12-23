@@ -4,5 +4,6 @@ __pycache__/
 runtime/
 data/uploads/
 data/artifacts/
+data/phone_url.txt
 /.codex-attachments/
 .claude/
