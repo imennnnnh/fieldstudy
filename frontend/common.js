@@ -159,3 +159,97 @@ function reveal(element, { distance = 8, scale = 1 } = {}) {
   if (scale !== 1) movement.scale = [scale, 1];
   if (Object.keys(movement).length) animate(element, movement, "spatial");
 }
+
+// ---- 展開與收合 ----
+
+// 展開的內容在畫面外時，畫面跟著往下捲；收起來就捲回去，讓按下的那一列回到當時的位置。
+// 報表的「查看完整…」和「實測結果」都用這一套。
+const pressedTop = new WeakMap();
+let following = null;
+
+const summaryBox = (details) => details.querySelector("summary").getBoundingClientRect();
+
+function stopFollowing() {
+  following?.control.abort();
+  following = null;
+}
+
+// 要捲到哪裡才看得到 bottom；整段放不下時，先顧到 top 不捲出上緣。
+function scrollToShow(top, bottom) {
+  const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(document.documentElement);
+  return window.scrollY + Math.min(bottom - window.innerHeight + (parseFloat(scrollPaddingBottom) || 0),
+    top - (parseFloat(scrollPaddingTop) || 0));
+}
+
+// 收起來要捲回哪裡：只往上捲，而且按下的那一列不能跑出畫面。
+function scrollToRestore(details) {
+  const { top, bottom } = summaryBox(details);
+  return window.scrollY + Math.min(0, Math.max(top - (pressedTop.get(details) ?? top), bottom - window.innerHeight));
+}
+
+// height 是目前的高度，to 是動畫走完後的高度。捲多少直接照「目前展開了多少」換算，所以和展開動畫同步，
+// 中途再按一次也會從當下折返。
+function followExpansion(details, { height, to, target }) {
+  stopFollowing();
+  const start = window.scrollY;
+  if (Math.abs(target - start) < 1) return;
+  const from = height();
+  const deadline = performance.now() + 1000;
+  const control = new AbortController();
+  following = { details, control };
+  const step = () => {
+    if (control.signal.aborted) return;
+    // 還沒走完就換頁了：不能去捲另一頁。
+    if (details.closest(".is-turning, [hidden]")) {
+      stopFollowing();
+      return;
+    }
+    const now = height();
+    const arrived = Math.abs(to - now) < 1 || performance.now() > deadline;
+    const share = arrived ? 1 : Math.min(Math.max((now - from) / (to - from), 0), 1);
+    window.scrollTo(0, start + (target - start) * share);
+    if (arrived) stopFollowing();
+    else requestAnimationFrame(step);
+  };
+  // 使用者自己動手捲，就讓給使用者。
+  for (const type of ["wheel", "touchmove"]) {
+    window.addEventListener(type, stopFollowing, { passive: true, signal: control.signal });
+  }
+  step();
+}
+
+function followReport(details) {
+  const { open } = details;
+  const summary = summaryBox(details);
+  const end = details.lastElementChild.getBoundingClientRect().bottom;
+  followExpansion(details, {
+    height: () => details.getBoundingClientRect().height,
+    to: open ? end - summary.top : summary.height,
+    target: open ? Math.max(window.scrollY, scrollToShow(summary.top, end)) : scrollToRestore(details),
+  });
+}
+
+document.addEventListener("toggle", ({ target }) => {
+  if (!target.matches(".report-details, .choice")) return;
+  // 還在收就又打開時，畫面還沒回到原位，沿用上次記的位置。
+  if (target.open && following?.details !== target) pressedTop.set(target, summaryBox(target).top);
+  if (target.matches(".report-details")) followReport(target);
+}, true);
+
+// 在同一個位置連按時，畫面一捲，指標底下就換成別的東西：這不是要按它，當成再按一次剛才那一列。
+let lastPress = null;
+
+document.addEventListener("click", (event) => {
+  if (!event.detail) return;
+  const { timeStamp, clientX, clientY } = event;
+  const summary = event.target.closest(":is(.report-details, .choice) > summary");
+  const repeated = lastPress && timeStamp - lastPress.timeStamp < 600 &&
+    Math.hypot(clientX - lastPress.clientX, clientY - lastPress.clientY) < 16;
+  if (repeated && summary !== lastPress.summary) {
+    event.preventDefault();
+    event.stopPropagation();
+    lastPress.summary.click();
+  }
+  const pressed = repeated ? lastPress.summary : summary;
+  lastPress = pressed && { summary: pressed, timeStamp, clientX, clientY };
+}, true);

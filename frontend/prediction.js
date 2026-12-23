@@ -83,87 +83,36 @@ function updateMeasuredFields() {
   renderComparison();
 }
 
-// 展開的內容在畫面外時，畫面跟著往下捲；收起來就捲回按下前的位置。
-// 捲多少直接照「目前展開了多少」換算，所以和展開動畫同步，中途再按一次也會從當下折返。
+// 展開時自動往下捲、收起時捲回去，做法和報表共用（common.js）；這裡只決定要露出哪一段。
 const measuredField = measuredStatus.parentElement;
 const measuredSummary = measuredStatus.querySelector("summary");
 const measuredChoices = measuredStatus.querySelector(".choice-list");
 const comparisonBox = byId("comparison").parentElement;
-let scrollBeforeOpening = 0;
-let following = null;
 
-const expandedHeight = () =>
-  measuredStatus.getBoundingClientRect().height + measuredCoordinates.getBoundingClientRect().height;
-
-function stopFollowing() {
-  following?.abort();
-  following = null;
-}
-
-function followExpansion() {
-  stopFollowing();
-  const start = window.scrollY;
-  const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(document.documentElement);
+function followMeasured() {
+  const height = () => measuredStatus.getBoundingClientRect().height + measuredCoordinates.getBoundingClientRect().height;
   const { open } = measuredStatus;
   const summary = measuredSummary.getBoundingClientRect();
   const choicesEnd = measuredChoices.getBoundingClientRect().bottom;
-  // 現在的高度，和動畫走完後的高度。
-  const from = expandedHeight();
   const to = summary.height + (open ? choicesEnd - summary.bottom : 0) +
     (measuredCoordinates.disabled ? 0 : measuredCoordinates.scrollHeight);
   // 選項打開時露出選項就好；填座標時連底下的比對結果一起露出來。欄位名稱不能捲出上緣。
-  const end = open ? choicesEnd : comparisonBox.getBoundingClientRect().bottom + to - from;
-  const reveal = start + Math.min(end - window.innerHeight + (parseFloat(scrollPaddingBottom) || 0),
-    measuredField.getBoundingClientRect().top - (parseFloat(scrollPaddingTop) || 0));
-  // 收起來時只往上回到原位；使用者自己往上捲過就不再動。
-  const rest = open ? start : Math.min(start, scrollBeforeOpening);
+  const end = open ? choicesEnd : comparisonBox.getBoundingClientRect().bottom + to - height();
+  const reveal = scrollToShow(measuredField.getBoundingClientRect().top, end);
+  const rest = open ? window.scrollY : scrollToRestore(measuredStatus);
   const target = open || !measuredCoordinates.disabled ? Math.max(rest, reveal) : rest;
-  if (Math.abs(target - start) < 1) return;
-
-  const deadline = performance.now() + 1000;
-  const control = following = new AbortController();
-  const step = () => {
-    if (control.signal.aborted) return;
-    const height = expandedHeight();
-    const arrived = Math.abs(to - height) < 1 || performance.now() > deadline;
-    const share = arrived ? 1 : Math.min(Math.max((height - from) / (to - from), 0), 1);
-    window.scrollTo(0, start + (target - start) * share);
-    if (arrived) stopFollowing();
-    else requestAnimationFrame(step);
-  };
-  // 使用者自己動手捲，就讓給使用者。
-  for (const type of ["wheel", "touchmove"]) {
-    window.addEventListener(type, stopFollowing, { passive: true, signal: control.signal });
-  }
-  step();
+  followExpansion(measuredStatus, { height, to, target });
 }
 
 measuredStatus.addEventListener("change", () => {
   updateMeasuredFields();
-  followExpansion();
+  followMeasured();
 });
-
-// 在同一個位置連按時，畫面一捲，選項就跑到指標底下：這不是要選它，當成再按一次框。
-let lastPress = null;
-
-function isRepeatedPress(event) {
-  return lastPress && event.timeStamp - lastPress.timeStamp < 600 &&
-    Math.hypot(event.clientX - lastPress.clientX, event.clientY - lastPress.clientY) < 16;
-}
 
 // 用滑鼠或手指選好就收起來；用方向鍵挑的時候先開著，按 Enter、空白鍵或 Esc 才收。
 measuredStatus.addEventListener("click", (event) => {
   if (!event.detail) return;
-  if (measuredSummary.contains(event.target)) {
-    lastPress = event;
-  } else if (isRepeatedPress(event)) {
-    lastPress = event;
-    event.preventDefault();
-    measuredStatus.open = !measuredStatus.open;
-  } else if (event.target.closest("label")) {
-    lastPress = null;
-    measuredStatus.open = false;
-  }
+  if (event.target.closest("label")) measuredStatus.open = false;
 });
 measuredStatus.addEventListener("keydown", (event) => {
   const choosing = event.target instanceof HTMLInputElement && ["Enter", " "].includes(event.key);
@@ -172,8 +121,7 @@ measuredStatus.addEventListener("keydown", (event) => {
   measuredStatus.open = false;
 });
 measuredStatus.addEventListener("toggle", () => {
-  if (measuredStatus.open && !following) scrollBeforeOpening = window.scrollY;
-  followExpansion();
+  followMeasured();
   // 收起來後，選項已經看不見，鍵盤的位置回到框上。
   if (!measuredStatus.open && measuredStatus.contains(document.activeElement)) measuredSummary.focus({ preventScroll: true });
 });
