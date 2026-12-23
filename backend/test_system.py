@@ -1,5 +1,6 @@
 """驗證實測資料解析、模型評分與服務 API。"""
 
+import asyncio
 import csv
 import gzip
 import io
@@ -9,6 +10,7 @@ import re
 import tempfile
 import unittest
 from concurrent.futures.process import BrokenProcessPool
+from hashlib import sha256
 from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
@@ -612,12 +614,14 @@ class ModelTests(unittest.TestCase):
         self.assertAlmostEqual(errors["distance"], 1.36 ** 0.5)
 
 
-async def request(app, method, path, *, body=b"", content_type=b"application/json", site=None, host=b"127.0.0.1:8000"):
-    """直接送出 ASGI 請求，收集 HTTP 狀態與內容（JSON 會先解開）。"""
+async def respond(app, method, path, *, body=b"", content_type=b"application/json", site=None, host=b"127.0.0.1:8000"):
+    """直接送出 ASGI 請求，收集 HTTP 狀態、標頭與原始內容。"""
     messages = []
+    incoming = [{"type": "http.request", "body": body, "more_body": False}]
 
     async def receive():
-        return {"type": "http.request", "body": body, "more_body": False}
+        # 內容只送一次；之後和真的連線一樣等著，直到回應送完。
+        return incoming.pop() if incoming else await asyncio.Event().wait()
 
     async def send(message):
         messages.append(message)
@@ -629,9 +633,14 @@ async def request(app, method, path, *, body=b"", content_type=b"application/jso
             (b"host", host), (b"content-type", content_type), *([(b"sec-fetch-site", site)] if site else []),
         ],
     }, receive, send)
-    content = messages[-1]["body"]
-    is_json = dict(messages[0]["headers"])[b"content-type"] == b"application/json"
-    return messages[0]["status"], json.loads(content) if is_json else content.decode("utf-8")
+    return messages[0]["status"], dict(messages[0]["headers"]), b"".join(part.get("body", b"") for part in messages[1:])
+
+
+async def request(*args, **options):
+    """送出請求，回傳 HTTP 狀態與內容（JSON 會先解開）。"""
+    status, headers, content = await respond(*args, **options)
+    is_json = headers[b"content-type"] == b"application/json"
+    return status, json.loads(content) if is_json else content.decode("utf-8")
 
 
 def multipart(files):
@@ -672,6 +681,19 @@ def read_site_table(directory):
     return (low + 256 * high).reshape(3, *SIZES)
 
 
+# 兩組參數的小表：X 是 1.00 和 5.00、Y 是 1.50 和 2.60，有效球機率是 100% 和「沒有」。
+GOOD_NUMBERS = bytes([100, 244, 0, 1, 150, 4, 0, 1, 100, 255, 0, 0])
+
+
+def write_small_table(directory, numbers=GOOD_NUMBERS, packed=None, fingerprint=""):
+    """寫出一份只有兩組參數的答案表，用來測試更新網站前的檢查。"""
+    directory.mkdir(exist_ok=True)
+    packed = gzip.compress(numbers) if packed is None else packed
+    (directory / "predictions.bin").write_bytes(packed)
+    fingerprint = sha256(packed).hexdigest() if fingerprint == "" else fingerprint
+    write_json(directory / "predictions.json", {"sizes": [1, 1, 1, 2], "table_sha256": fingerprint})
+
+
 class SiteTableTests(unittest.TestCase):
     """公開網站查到的答案，要和系統算的一樣。"""
 
@@ -702,6 +724,7 @@ class SiteTableTests(unittest.TestCase):
             table, info = read_site_table(folder), read_json(folder / "predictions.json")
             self.assertEqual((info["run_id"], tuple(info["sizes"])), ("test-run", SIZES))
             self.assertEqual((info["accuracy"]["within_one"], info["report"]), (0.9, report))
+            site_page.check_table(folder)
             for setting in ((1, 1, 1, 1), (28, 9, 59, 99), (20, 5, 1, 45), (3, 8, 41, 7)):
                 x, y, valid = table[(slice(None), *(value - 1 for value in setting))]
                 exact = [fakes[axis].predict([setting])[0] for axis in "xy"]
@@ -714,6 +737,7 @@ class SiteTableTests(unittest.TestCase):
             build_site_table(PublishedRun(report, fakes), folder, steps.append)
             self.assertTrue((read_site_table(folder)[2] == NO_PROBABILITY).all())
             self.assertIsNone(read_json(folder / "predictions.json")["chances"])
+            site_page.check_table(folder)
             self.assertEqual(len(list(folder.iterdir())), 2)
 
 
@@ -737,9 +761,8 @@ class SitePageTests(unittest.TestCase):
     def test_only_listed_files_are_uploaded(self):
         with tempfile.TemporaryDirectory() as directory:
             data, output = Path(directory) / "data", Path(directory) / "output"
-            data.mkdir()
-            for name in (*site_page.DATA_FILES, "不該公開.xlsx"):
-                (data / name).write_bytes(b"{}")
+            write_small_table(data)
+            (data / "不該公開.xlsx").write_bytes(b"{}")
             with patch("backend.site_page.SITE_DATA", data):
                 site_page.build_site(output)
             files = {path.relative_to(output).as_posix() for path in output.rglob("*") if path.is_file()}
@@ -749,6 +772,32 @@ class SitePageTests(unittest.TestCase):
             *(f"static/{name}" for name in site_page.STATIC_FILES),
         })
         self.assertLessEqual(set(re.findall(r'(?:src|href)="(static/[^"?]+)', page)), files)
+
+    def test_the_current_table_can_go_online(self):
+        site_page.check_table(site_page.SITE_DATA)
+
+    def test_a_broken_table_never_goes_online(self):
+        """壞掉的答案表要在收集任何檔案之前就停下來。"""
+        damage = {
+            "兩個檔案不是同一次算的": lambda data: (data / "predictions.bin").write_bytes(gzip.compress(bytes(12))),
+            "沒有指紋的舊檔案": lambda data: write_small_table(data, fingerprint=None),
+            "只剩一半": lambda data: write_small_table(data, numbers=GOOD_NUMBERS[:6]),
+            "多出內容": lambda data: write_small_table(data, numbers=GOOD_NUMBERS + b"\0"),
+            "落點在桌外": lambda data: write_small_table(data, numbers=bytes([99]) + GOOD_NUMBERS[1:]),
+            "機率超過 100%": lambda data: write_small_table(data, numbers=GOOD_NUMBERS[:8] + bytes([101]) + GOOD_NUMBERS[9:]),
+            "不是壓縮檔": lambda data: write_small_table(data, packed=b"<html>"),
+            "合併衝突留下的記號": lambda data: (data / "predictions.json").write_text("<<<<<<< HEAD", encoding="utf-8"),
+            "檔案不見了": lambda data: (data / "predictions.bin").unlink(),
+        }
+        for reason, spoil in damage.items():
+            with self.subTest(reason), tempfile.TemporaryDirectory() as directory:
+                data, output = Path(directory) / "data", Path(directory) / "output"
+                write_small_table(data)
+                site_page.check_table(data)
+                spoil(data)
+                with patch("backend.site_page.SITE_DATA", data), self.assertRaises((ValueError, OSError)):
+                    site_page.build_site(output)
+                self.assertFalse(output.exists())
 
     def test_a_changed_page_stops_instead_of_going_out_half_done(self):
         with tempfile.TemporaryDirectory() as directory, patch("backend.site_page.FRONTEND", Path(directory)):
@@ -802,6 +851,18 @@ class APITests(unittest.IsolatedAsyncioTestCase):
                 for method, path in (("GET", "/api/training/status"), ("DELETE", "/api/training/files")):
                     status, _ = await request(app, method, path, host=host, site=b"same-origin")
                     self.assertEqual(status, 400, (host, method))
+
+    async def test_other_websites_cannot_embed_the_system(self):
+        """網頁、檔案、API 和錯誤訊息都不能被別的網站嵌進去。"""
+        app = create_app(self.root)
+        async with app.router.lifespan_context(app):
+            for path, expected in (
+                ("/", 200), ("/site/", 200), ("/static/app.js", 200), ("/api/training/status", 200), ("/沒有", 404),
+            ):
+                status, headers, _ = await respond(app, "GET", path)
+                self.assertEqual(status, expected, path)
+                self.assertEqual(headers[b"x-frame-options"], b"DENY", path)
+                self.assertEqual(headers[b"content-security-policy"], b"frame-ancestors 'none'", path)
 
     async def test_training_refreshes_the_site_table(self):
         """訓練完自動更新公開網站的表；算表失敗時模型照樣上線，只提醒要重算。"""
