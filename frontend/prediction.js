@@ -71,11 +71,8 @@ function renderComparison() {
 }
 
 function updateMeasuredFields() {
-  const enabled = measuredStatus.value === "valid";
-  const wasHidden = measuredCoordinates.hidden;
-  measuredCoordinates.hidden = !enabled;
-  measuredCoordinates.disabled = !enabled;
-  if (enabled && wasHidden) reveal(measuredCoordinates);
+  // 座標欄停用時就收起來，展開與收合的動畫寫在 styles.css。
+  measuredCoordinates.disabled = measuredStatus.value !== "valid";
   renderComparison();
 }
 
@@ -115,6 +112,54 @@ if (CSS.supports("appearance", "base-select") && CSS.supports("selector(::picker
   measuredStatus.addEventListener("keydown", (event) => {
     if (["Enter", " ", "ArrowDown", "ArrowUp", "F4"].includes(event.key)) makeRoomForMeasuredPicker(event);
   });
+
+  // 選單開著時再按一次框，或按選單以外的地方，就收起來。有的手機瀏覽器不會自己收（或收了又馬上打開），
+  // 所以由這裡收，並擋下瀏覽器對這一按的預設動作。
+  const measuredField = measuredStatus.closest("label");
+  let pressedWhileOpen = false;
+  let pressHandled = false;
+
+  function isOnMeasuredBox({ target, clientX, clientY }) {
+    // 選單的邊緣也算在 select 裡，要看位置才分得出按的是不是框。
+    const box = measuredStatus.getBoundingClientRect();
+    return target === measuredStatus && clientX >= box.left && clientX <= box.right &&
+      clientY >= box.top && clientY <= box.bottom;
+  }
+
+  // 瀏覽器沒有收起選單的指令，但同時只會開著一個彈出層：開一下這個空的，選單就照它平常的方式淡出，
+  // 途中再按一次框也會從當下的樣子接著打開。
+  const pickerDismisser = document.createElement("div");
+  pickerDismisser.popover = "auto";
+  document.body.append(pickerDismisser);
+
+  function dismissMeasuredPicker() {
+    pickerDismisser.showPopover();
+    pickerDismisser.hidePopover();
+    if (!measuredStatus.matches(":open")) return;
+    // 萬一還開著：外觀一換掉，選單就會收。
+    measuredStatus.style.appearance = "none";
+    void measuredStatus.offsetHeight;
+    measuredStatus.style.removeProperty("appearance");
+  }
+
+  function closeMeasuredPicker(event) {
+    if (!pressedWhileOpen) return;
+    if (measuredStatus.contains(event.target) && !isOnMeasuredBox(event)) return;
+    // 同一按會先後送來 mousedown 和 click，只處理一次。
+    if (!pressHandled && measuredStatus.matches(":open")) dismissMeasuredPicker();
+    pressHandled = true;
+    // 按框或欄位名稱時，瀏覽器接著會把剛收起的選單又打開，要擋下來。
+    if (!measuredField.contains(event.target)) return;
+    event.preventDefault();
+    measuredStatus.focus({ preventScroll: true });
+  }
+
+  document.addEventListener("pointerdown", () => {
+    pressedWhileOpen = measuredStatus.matches(":open");
+    pressHandled = false;
+  }, true);
+  document.addEventListener("mousedown", closeMeasuredPicker);
+  document.addEventListener("click", closeMeasuredPicker);
 }
 
 // ---- 熱圖與結果 ----
