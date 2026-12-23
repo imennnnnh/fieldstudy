@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-title 桌球發球機落點預測系統
+title 桌球發球機系統
 if not exist ".venv\Scripts\python.exe" (
   echo 找不到 .venv，請先依照 README 建立虛擬環境。
   pause
