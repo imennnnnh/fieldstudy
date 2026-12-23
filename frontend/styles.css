@@ -619,7 +619,7 @@ h2 {
 /* ---- 表單與輸入欄 ---- */
 
 form, .measurement-fields, .field, .file-copy, .report-content { display: grid; }
-form, .measurement-fields, .report-content { gap: var(--content-gap); }
+form, .report-content { gap: var(--content-gap); }
 .field { min-inline-size: 0; gap: var(--label-gap); }
 /* 已保存的檔案和新增檔案是兩件事，中間拉開。 */
 .file-group + form { margin-block-start: calc(var(--block-gap) - var(--content-gap)); }
@@ -661,7 +661,10 @@ input, select, button { font: inherit; }
 .field input:user-invalid { --inner-rim-tint: var(--error); }
 
 .parameters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--content-gap); }
+/* 只有選「有效球」才用得到座標欄。和上一欄的間距算在它自己裡面，收起來時才會一起收掉。 */
 #measured-coordinates { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+#measured-coordinates > .field { margin-block-start: var(--content-gap); }
+#measured-coordinates:disabled { display: none; }
 .select-wrap { position: relative; }
 select { appearance: none; padding-inline-end: calc(var(--frame-inset) + 1rem); cursor: pointer; }
 
@@ -691,12 +694,8 @@ select { appearance: none; padding-inline-end: calc(var(--frame-inset) + 1rem); 
       padding-inline-end: var(--frame-inset);
     }
 
+    /* 只有關和開兩種樣子。按下時不另外變色：選單一按就開關，多一種亮度，連按時整個框就會一直閃。 */
     #measured-status:open { background-color: var(--surface-card); }
-
-    #measured-status:active {
-      --inner-rim-tint: var(--accent);
-      background-color: var(--measured-press-color);
-    }
 
     #measured-status::picker-icon {
       content: "";
@@ -750,11 +749,9 @@ select { appearance: none; padding-inline-end: calc(var(--frame-inset) + 1rem); 
     #measured-status option::checkmark { order: 1; margin-inline-start: auto; }
 
     @media (prefers-reduced-motion: no-preference) {
-      #measured-status {
-        transition: border-color var(--motion-color), background-color var(--motion-color);
-      }
-      #measured-status:active { transition-duration: var(--motion-press); }
-      #measured-status::picker-icon { transition: transform var(--motion-spatial); }
+      /* 框、箭頭和選單用同一個時間和曲線，才會一起動；連按時也會一起從當下的樣子折返。 */
+      #measured-status { transition: background-color var(--press-release); }
+      #measured-status::picker-icon { transition: transform var(--press-release); }
 
       #measured-status option { transition: background-color var(--motion-color); }
       #measured-status option:active { transition-duration: var(--motion-press); }
@@ -763,8 +760,8 @@ select { appearance: none; padding-inline-end: calc(var(--frame-inset) + 1rem); 
         opacity: 0;
         translate: 0 -4px;
         pointer-events: none;
-        transition: opacity var(--press-release), translate var(--motion-spatial),
-          display var(--motion-effects-default) allow-discrete, overlay var(--motion-effects-default) allow-discrete;
+        transition: opacity var(--press-release), translate var(--press-release),
+          display var(--press-release) allow-discrete, overlay var(--press-release) allow-discrete;
       }
 
       #measured-status:open::picker(select) {
@@ -1205,13 +1202,16 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 }
 
 /* 展開與收合：高度用彈簧拉開，內容跟著淡入，三角形轉過去；中途再點一次會從當下的位置折返。
-   不支援的瀏覽器維持直接開合。三角形照瀏覽器原本的大小和位置畫，只是改成可以旋轉。 */
+   實測座標欄也用同一套，全站只有這一種開合。不支援的瀏覽器維持直接開合。
+   三角形照瀏覽器原本的大小和位置畫，只是改成可以旋轉。 */
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
   @supports selector(::details-content) and (interpolate-size: allow-keywords) {
-    .report-details { interpolate-size: allow-keywords; }
+    .report-details, #measured-coordinates { interpolate-size: allow-keywords; }
 
-    .report-details::details-content {
-      display: flow-root;
+    .report-details::details-content { display: flow-root; }
+    #measured-coordinates:disabled { display: grid; content-visibility: hidden; }
+
+    .report-details::details-content, #measured-coordinates {
       block-size: 0;
       overflow: clip;
       overflow-clip-margin: 5px;
@@ -1220,7 +1220,7 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
         opacity var(--motion-expand) var(--motion-ease-effects), content-visibility var(--motion-expand) allow-discrete;
     }
 
-    .report-details[open]::details-content { block-size: auto; opacity: 1; }
+    .report-details[open]::details-content, #measured-coordinates:enabled { block-size: auto; opacity: 1; }
 
     .report-details > summary { list-style: none; transition: background-color var(--motion-color); }
     .report-details > summary::-webkit-details-marker { display: none; }
@@ -1798,7 +1798,9 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   /* 內容少的面板橫跨整排，裡面分左右兩欄：不和高度不同的面板並排，底下就不會空一塊。 */
   #training, #measurement { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   :is(#training, #measurement) > :not(.file-group, form, .measurement-fields, .result-box) { grid-column: 1 / -1; }
-  .measurement-fields { align-self: end; }
+  /* 和實測比對：結果框和「實測結果」那一欄一樣高，兩邊都從上面對齊，座標欄開合時上面的字和框才不會移位。 */
+  .measurement-fields { align-self: start; }
+  #measurement > .result-box { gap: var(--text-gap); padding-block: 0.75rem; }
 
   /* 訓練資料：左邊已保存的檔案、右邊加新檔案，兩個框和兩顆按鈕各自切齊。 */
   .file-group + form { margin-block-start: 0; }
