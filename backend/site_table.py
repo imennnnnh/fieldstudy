@@ -8,6 +8,7 @@ import gzip
 import json
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
+from hashlib import sha256
 from itertools import product
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -17,7 +18,7 @@ import numpy as np
 from .evaluation import VALIDITY_BANDS, axis_probabilities, hit_rates
 from .excel_loader import PARAMETERS
 from .models import predict_axis, valid_probability
-from .site_page import ROOT, SITE_DATA
+from .site_page import NO_PROBABILITY, ROOT, SITE_DATA
 from .storage import load_latest
 
 
@@ -28,8 +29,6 @@ BLOCKS = tuple(product(*(range(1, size + 1) for size in SIZES[:2])))
 # 進度以仰角為單位，共 28 步。
 STEPS = SIZES[0]
 WORKERS = 2
-# 沒有有效球機率模型時，表裡以這個數字代表「沒有」。
-NO_PROBABILITY = 255
 CELLS = 5
 
 
@@ -78,8 +77,11 @@ def encode(table):
     return gzip.compress(b"".join(parts), 9, mtime=0)
 
 
-def describe(published):
-    """網頁除了表以外需要的資料：每種座標對應的五格機率、對沒測過的參數有多準，以及「模型成績」頁的報表。"""
+def describe(published, packed):
+    """網頁除了表以外需要的資料：每種座標對應的五格機率、對沒測過的參數有多準，以及「模型成績」頁的報表。
+
+    另外記下表的指紋，更新網站時才能確認兩個檔案是同一次算出來的（見 site_page.py 的 check_table()）。
+    """
     report = published.report
     # 座標只有 1.00～5.00 這 401 種，機率先算好，網頁就不必再寫一份算法。
     coordinates = np.arange(100, CELLS * 100 + 1) / 100
@@ -91,6 +93,7 @@ def describe(published):
         }
     return {
         "run_id": report["run_id"],
+        "table_sha256": sha256(packed).hexdigest(),
         "sizes": SIZES,
         "chances": chances,
         "accuracy": hit_rates(report["validation_hits"], report["evaluation"]),
@@ -114,8 +117,9 @@ def build_site_table(published, directory, progress):
     """重算整張表並取代網站上的舊表。"""
     table = compute_table(published.models, progress)
     directory.mkdir(parents=True, exist_ok=True)
-    replace_file(directory / "predictions.bin", encode(table))
-    description = json.dumps(describe(published), ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    packed = encode(table)
+    replace_file(directory / "predictions.bin", packed)
+    description = json.dumps(describe(published, packed), ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     replace_file(directory / "predictions.json", description.encode())
 
 

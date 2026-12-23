@@ -11,7 +11,7 @@ from uuid import uuid4
 
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
-from starlette.datastructures import Headers, UploadFile
+from starlette.datastructures import Headers, MutableHeaders, UploadFile
 from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -125,6 +125,7 @@ def create_app(data_dir=ROOT / "data", site_data=None):
         middleware=[
             Middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS, www_redirect=False),
             Middleware(SameSiteWrites),
+            Middleware(NoFraming),
         ],
         exception_handlers={HTTPException: http_error},
     )
@@ -147,6 +148,25 @@ class SameSiteWrites:
                 await response(scope, receive, send)
                 return
         await self.application(scope, receive, send)
+
+
+class NoFraming:
+    """不讓其他網站把系統的網頁嵌進去：否則對方可以把它藏在假按鈕底下，騙人按到「清除已上傳資料」。
+
+    這種點擊是從系統自己的網頁發出的，SameSiteWrites 分不出來。
+    """
+
+    def __init__(self, application):
+        self.application = application
+
+    async def __call__(self, scope, receive, send):
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers["X-Frame-Options"] = "DENY"
+                headers["Content-Security-Policy"] = "frame-ancestors 'none'"
+            await send(message)
+        await self.application(scope, receive, send_with_headers)
 
 
 async def http_error(_request, error):
