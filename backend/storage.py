@@ -24,8 +24,9 @@ from .excel_loader import PARAMETER_KEYS, ExcelSource
 # 版本 5：已實測參數的命中率改用逐球五折（不再拿訓練球回測，舊算法偏高）。
 # 版本 6：加入球路物理模擬特徵與高斯過程，落點模型以此取代 Random Forest 與 MLP，模型平均改為三者。舊版仍可載入。
 # 版本 7：有效球機率改為 Extra Trees 和梯度提升樹的平均；落點預測限制在第 1～5 格的範圍內。舊版仍可載入。
-REPORT_VERSION = 7
-SUPPORTED_REPORT_VERSIONS = {2, 3, 4, 5, 6, 7}
+# 版本 8：高斯過程會降低離譜測點的影響力。舊版仍可載入。
+REPORT_VERSION = 8
+SUPPORTED_REPORT_VERSIONS = {2, 3, 4, 5, 6, 7, 8}
 # 從這一版起，報表的 seen_evaluation 才是沒看過該球的成績；更舊的版本不拿來給使用者看。
 HONEST_SEEN_EVALUATION_VERSION = 5
 # 每份模型約 20～30MB，只保留最近幾份（含正式模型），避免硬碟越用越滿。

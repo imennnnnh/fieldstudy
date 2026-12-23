@@ -22,12 +22,13 @@ from . import models, site_page, training
 from .app import SITE_TABLE_ERROR, create_app, reliability
 from .evaluation import cell_probabilities, evaluate, landing_errors, landing_spread, summarize_validity
 from .excel_loader import EXCEL_HEADERS, Ball, DataError, ExcelSource, parse_integer, read_excel
-from .gaussian_process import GroupedGaussianProcess, negative_likelihood
+from .gaussian_process import GroupedGaussianProcess, matern, negative_likelihood, robust_weights
 from .models import engineer, make_model, make_validity_model, predict_axis, single_threaded, valid_probability
 from .site_table import NO_PROBABILITY, SIZES, STEPS, build_site_table, landing_hundredths, whole_percents
 from .storage import KEEP_RUNS, PublishedRun, prune_old_runs, read_json, write_json
 from .training import (
-    Steps, TrainingError, make_folds, outlier_mask, prepare_validity, seen_evaluation, seen_folds, train, train_validity,
+    Steps, TrainingError, choose_winners, make_folds, outlier_mask, prepare_validity, seen_evaluation, seen_folds, train,
+    train_validity,
 )
 from .trajectory import START, fit_trajectories, fit_trajectory, mismatch, simulate, summarize_settings
 
@@ -403,6 +404,20 @@ class ModelTests(unittest.TestCase):
         self.assertAlmostEqual(first[1], (first[0] + first[2]) / 2, places=5)
         np.testing.assert_allclose(smooth.predict(inputs[120:]), exact.predict(inputs[120:]))
 
+    def test_gaussian_process_resists_a_wild_setting(self):
+        """一組離譜的實測只能稍微影響附近的推估，也不能讓正常的測點跟著失準。"""
+        inputs = np.linspace(-3, 3, 61)[:, None]
+        target = np.sin(inputs[:, 0])
+        wild = target.copy()
+        wild[30] += 4
+        kernel, _ = matern(inputs, inputs, 1.0)
+        noise = 0.05
+        plain = kernel @ np.linalg.solve(kernel + noise * np.eye(len(target)), wild)
+        robust = kernel @ robust_weights(kernel, wild, noise)
+        nearby = np.r_[25:30, 31:36]
+        self.assertLess(np.abs(robust - target)[nearby].mean(), 0.5 * np.abs(plain - target)[nearby].mean())
+        self.assertLess(np.abs(kernel @ robust_weights(kernel, target, noise) - target).mean(), 0.05)
+
     def test_trajectory_never_sees_the_held_out_settings(self):
         """五折估計球路時，考卷的四參數組連同無效球都要拿掉；已實測評估只拿掉考卷那幾顆球。"""
         rows = [EXCEL_HEADERS] + [
@@ -429,7 +444,7 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(sorted(ball_id for group in missing for ball_id in group), sorted(row["ball_id"] for row in records))
         self.assertEqual(calls[10], balls)
 
-    def test_baseline_uses_training_means_and_first_model_wins_ties(self):
+    def test_baseline_uses_training_means_and_average_wins_ties(self):
         rows = [EXCEL_HEADERS] + [
             ("測試", group, 2, 3, 4, f"({group},2)") for group in range(1, 6)
         ]
@@ -452,7 +467,7 @@ class ModelTests(unittest.TestCase):
             patch("backend.training.single_threaded", side_effect=lambda model: model),
         ):
             _, records, report = train(balls, counts, "test", lambda *args, **kwargs: None)
-        self.assertEqual(report["winners"], {"x": "ETx", "y": "ETy"})
+        self.assertEqual(report["winners"], {"x": "ENSx", "y": "ENSy"})
         # 五組各只有一顆球：已實測參數命中率沒有球可計分，不多訓練，也不給數字。
         self.assertEqual([count for count, _ in fitted], [4] * 30 + [5, 5])
         self.assertIsNone(report["seen_evaluation"])
@@ -463,6 +478,13 @@ class ModelTests(unittest.TestCase):
         for record in records:
             self.assertEqual(record["baseline_x"], (15 - record["actual_x"]) / 4)
             self.assertEqual(record["baseline_y"], 2.0)
+
+    def test_average_is_replaced_only_by_a_clearly_better_model(self):
+        """單一模型只贏一點點等於平手，仍用模型平均；贏很多才換。"""
+        scores = {"ETx": 0.27, "HGBx": 0.28, "GPx": 0.2499, "ENSx": 0.25,
+                  "ETy": 0.27, "HGBy": 0.28, "GPy": 0.24, "ENSy": 0.25}
+        selection = {name: {"mean": score} for name, score in scores.items()}
+        self.assertEqual(choose_winners(selection), {"x": "ENSx", "y": "GPy"})
 
     def test_seen_evaluation_never_scores_a_ball_the_model_saw(self):
         """已實測參數命中率：每顆球由同組其他球訓練、沒看過這顆的模型來猜；整組只有一顆的球不計分。"""
@@ -954,7 +976,7 @@ class APITests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(status, 202)
                     await app.state.task
                 _, report = await request(app, "GET", "/api/reports/latest")
-                self.assertEqual((report["report_version"], report["run_id"]), (7, new_job["run_id"]))
+                self.assertEqual((report["report_version"], report["run_id"]), (8, new_job["run_id"]))
         restarted = create_app(self.root)
         async with restarted.router.lifespan_context(restarted):
             self.assertEqual(await request(restarted, "GET", "/api/reports/latest"), (200, report))
@@ -1059,7 +1081,7 @@ class APITests(unittest.IsolatedAsyncioTestCase):
                     self.assertLessEqual(counts["fitted_balls"], counts["training_balls"])
                 keys = ("total_balls", "valid_balls", "invalid_balls", "missing_balls")
                 self.assertEqual([report["data"][key] for key in keys], [300, 180, 60, 60])
-                self.assertEqual(report["report_version"], 7)
+                self.assertEqual(report["report_version"], 8)
                 seen = report["seen_evaluation"]
                 self.assertEqual(seen["balls"], 180)
                 self.assertTrue(0 <= seen["same_cell"] <= seen["within_one"] <= 1)
