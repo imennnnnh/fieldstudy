@@ -31,6 +31,9 @@ BASELINES = ("baseline_x", "baseline_y")
 AXIS_NAMES = {"x": "前後落點", "y": "左右落點"}
 # 同一組四參數至少要有幾顆有效球，才判斷離群球；球太少時無從比較。
 OUTLIER_MIN_BALLS = 3
+# 單一模型的 MSE 要比模型平均低 1% 以上才改用它。2026-12-23 左右落點的高斯過程只低 0.02%（等於平手），
+# 但單獨用它，已實測參數的平均誤差會從 0.28 變成 0.31 格；平手時用模型平均比較穩。
+CLEARLY_BETTER = 0.99
 REPORT_NOTE = "成績來自五折留出的球。正式模型再用全部資料重訓。"
 
 
@@ -271,11 +274,14 @@ def cross_validate(features, coordinates, folds, fold_physics, steps):
 
 
 def choose_winners(selection):
-    """兩軸各選五折平均 MSE 最低的模型；同分時依 ALGORITHMS 順序取前者。"""
-    return {
-        axis: min((f"{algorithm}{axis}" for algorithm in ALGORITHMS), key=lambda name: selection[name]["mean"])
-        for axis in "xy"
-    }
+    """兩軸各自選模型：預設用模型平均，除非某個單一模型的五折平均 MSE 明顯更低。"""
+    winners = {}
+    for axis in "xy":
+        average = f"ENS{axis}"
+        best = min((f"{algorithm}{axis}" for algorithm in BASE_ALGORITHMS), key=lambda name: selection[name]["mean"])
+        clearly_better = selection[best]["mean"] < CLEARLY_BETTER * selection[average]["mean"]
+        winners[axis] = best if clearly_better else average
+    return winners
 
 
 def validation_record(ball, fold, predictions, winners, outlier):

@@ -16,6 +16,10 @@ ROOT3 = np.sqrt(3)
 AMPLITUDE_BOUNDS, LENGTH_BOUNDS, NOISE_BOUNDS = (1e-2, 1e3), (0.05, 100), (1e-3, 1)
 # 調整影響距離的回合數。2026-12-22 比較過：25 回合和 100 回合一樣準，時間少一半。
 TUNING_ROUNDS = 25
+# 抗離群：和鄰近測點差很多的測點，雜訊調大、影響力變小（等同假設誤差呈自由度 4 的 t 分布）。
+# 原本的雜訊大小被離譜的測點撐大了，所以一般測點打八折。2026-12-23 用三種五折切法比較，
+# 沒測過的參數平均誤差都少約 0.006 格；參數組數只有 33%、60% 時也一樣有進步，測過的參數沒有變差。
+TAIL, USUAL_NOISE, ROBUST_ROUNDS = 4, 0.8, 4
 
 
 def matern(left, right, amplitude):
@@ -40,6 +44,20 @@ def negative_likelihood(logs, inputs, target):
     spread = 2 * (scaled ** 2).T @ mixed.sum(axis=1) - 2 * (scaled * (mixed @ scaled)).sum(axis=0)
     gradient = -0.5 * np.concatenate(([(pull * kernel).sum()], spread, [noise * np.trace(pull)]))
     return value, gradient
+
+
+def robust_weights(kernel, means, noise):
+    """求每個測點的權重，並逐回合降低離譜測點的影響力。
+
+    每回合拿掉一個測點、用其他測點推估它，差距越大，下一回合它的雜訊就越大（不必真的重算，可直接由反矩陣得到）。
+    """
+    noises = np.full(len(means), noise)
+    for _ in range(ROBUST_ROUNDS):
+        inverse = cho_solve(cho_factor(kernel + np.diag(noises + 1e-8), lower=True), np.eye(len(means)))
+        # 留一差距的平方 ÷ 它應有的變異；1 左右屬於正常，遠大於 1 就是離譜。
+        surprise = (inverse @ means) ** 2 / np.diag(inverse)
+        noises = noise * USUAL_NOISE * (TAIL + surprise) / (TAIL + 1)
+    return cho_solve(cho_factor(kernel + np.diag(noises + 1e-8), lower=True), means)
 
 
 class GroupedGaussianProcess(RegressorMixin, BaseEstimator):
@@ -86,8 +104,7 @@ class GroupedGaussianProcess(RegressorMixin, BaseEstimator):
         self.lengths_ = np.exp(result.x[1:-1])
         self.points_ = points / self.lengths_
         kernel, _ = matern(self.points_, self.points_, self.amplitude_)
-        factor = cho_factor(kernel + (self.noise_ + 1e-8) * np.eye(len(points)), lower=True)
-        self.weights_ = cho_solve(factor, means)
+        self.weights_ = robust_weights(kernel, means, self.noise_)
         corrections = self.measured_share * self.spread_ * (means - kernel @ self.weights_)
         self.corrections_ = dict(zip(map(tuple, settings.tolist()), corrections.tolist()))
         return self
