@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>桌球發球機落點預測</title>
-  <link rel="stylesheet" href="/static/styles.css?v=172">
-  <script src="/static/common.js?v=3" defer></script>
+  <link rel="stylesheet" href="/static/styles.css?v=176">
+  <script src="/static/common.js?v=7" defer></script>
   <script src="/static/report.js?v=4" defer></script>
-  <script src="/static/navigation.js?v=17" defer></script>
-  <script src="/static/prediction.js?v=7" defer></script>
+  <script src="/static/navigation.js?v=21" defer></script>
+  <script src="/static/prediction.js?v=11" defer></script>
   <script src="/static/app.js?v=72" defer></script>
 </head>
 <body>
@@ -337,16 +337,17 @@
           <h2 id="measurement-heading">和實測比對</h2>
           <p class="field-help">填入實際落點，看預測差多少（只在這裡比對，不會存檔）</p>
           <div class="measurement-fields">
-            <label class="field" for="measured-status">
-              <span class="field-label">實測結果 <small>選填</small></span>
-              <span class="select-wrap">
-                <select id="measured-status">
-                  <option value="unfilled">未填</option>
-                  <option value="valid">有效球</option>
-                  <option value="invalid">無效球</option>
-                </select>
-              </span>
-            </label>
+            <div class="field">
+              <span class="field-label" id="measured-label">實測結果 <small>選填</small></span>
+              <details class="choice" id="measured-status">
+                <summary aria-labelledby="measured-label measured-value"><span id="measured-value">未填</span></summary>
+                <div class="choice-list" role="radiogroup" aria-labelledby="measured-label">
+                  <label><input type="radio" name="measured" value="unfilled" checked>未填</label>
+                  <label><input type="radio" name="measured" value="valid">有效球</label>
+                  <label><input type="radio" name="measured" value="invalid">無效球</label>
+                </div>
+              </details>
+            </div>
             <fieldset id="measured-coordinates" class="parameters" aria-label="實測座標" disabled>
               <label class="field">
                 <span class="field-label">實測 X 前後 <small>1–5</small></span>
@@ -360,7 +361,7 @@
           </div>
           <div class="result-box" aria-live="polite" aria-atomic="true">
             <p class="result-label">比對結果</p>
-            <p id="comparison">預測後即可比對</p>
+            <p id="comparison"><strong>尚未比對</strong><span>預測後即可比對</span></p>
           </div>
         </section>
       </section>

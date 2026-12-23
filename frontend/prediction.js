@@ -46,13 +46,16 @@ function predictedCell({ x, y }) {
 
 // ---- 和實測比對 ----
 
-function comparisonMessage() {
-  if (!lastPrediction) return "預測後即可比對";
-  if (measuredStatus.value === "unfilled") return "選擇實測結果後比對";
+const measuredChoice = () => measuredStatus.querySelector("input:checked");
 
-  if (measuredStatus.value === "invalid") return "無效球沒有座標可比對";
+// 每種情況都是「一句結論＋一行說明」，結論用大字，一眼就看得出有沒有猜中。
+function compareWithMeasured() {
+  if (!lastPrediction) return ["尚未比對", "預測後即可比對"];
+  const outcome = measuredChoice().value;
+  if (outcome === "unfilled") return ["尚未比對", "選擇實測結果後比對"];
+  if (outcome === "invalid") return ["無法比對", "無效球沒有座標可比對"];
   if (!measuredX.validity.valid || !measuredY.validity.valid) {
-    return "請輸入 1–5 的整數座標";
+    return ["尚未比對", "請輸入 1–5 的整數座標"];
   }
   const x = measuredX.valueAsNumber;
   const y = measuredY.valueAsNumber;
@@ -60,107 +63,71 @@ function comparisonMessage() {
   const dy = lastPrediction.y - y;
   const cell = predictedCell(lastPrediction);
   const sameCell = cell.x === x && cell.y === y;
-  return (sameCell ? "猜中同一格" : "沒猜中同一格") + "，差 " + Math.hypot(dx, dy).toFixed(2) +
-    " 格（前後 " + Math.abs(dx).toFixed(2) + "、左右 " + Math.abs(dy).toFixed(2) + "）";
+  return [sameCell ? "猜中同一格" : "沒猜中同一格", "差 " + Math.hypot(dx, dy).toFixed(2) +
+    " 格（前後 " + Math.abs(dx).toFixed(2) + "、左右 " + Math.abs(dy).toFixed(2) + "）", true];
 }
 
 function renderComparison() {
   const comparison = byId("comparison");
-  const message = comparisonMessage();
-  if (comparison.textContent !== message) comparison.textContent = message;
+  const [verdict, detail, compared = false] = compareWithMeasured();
+  setText(comparison.firstElementChild, verdict);
+  setText(comparison.lastElementChild, detail);
+  comparison.classList.toggle("is-compared", compared);
 }
 
 function updateMeasuredFields() {
+  const choice = measuredChoice();
+  setText(byId("measured-value"), choice.parentElement.textContent);
   // 座標欄停用時就收起來，展開與收合的動畫寫在 styles.css。
-  measuredCoordinates.disabled = measuredStatus.value !== "valid";
+  measuredCoordinates.disabled = choice.value !== "valid";
   renderComparison();
 }
 
-measuredStatus.addEventListener("change", updateMeasuredFields);
-measuredCoordinates.addEventListener("input", renderComparison);
+// 展開時自動往下捲、收起時捲回去，做法和報表共用（common.js）；這裡只決定要露出哪一段。
+const measuredField = measuredStatus.parentElement;
+const measuredSummary = measuredStatus.querySelector("summary");
+const measuredChoices = measuredStatus.querySelector(".choice-list");
+const comparisonBox = byId("comparison").parentElement;
 
-if (CSS.supports("appearance", "base-select") && CSS.supports("selector(::picker(select))")) {
-  let pickerFrame = 0;
-
-  function makeRoomForMeasuredPicker(event) {
-    if (event.target !== measuredStatus || pickerFrame) return;
-    pickerFrame = requestAnimationFrame(() => {
-      pickerFrame = 0;
-      if (!measuredStatus.matches(":open") || matchMedia("(forced-colors: active)").matches) return;
-
-      const root = document.documentElement;
-      const viewportHeight = root.clientHeight;
-      const rem = parseFloat(getComputedStyle(root).fontSize);
-      // Allow for the picker's capped height and the margins around it.
-      const pickerHeight = Math.min(9.5 * rem, 0.58 * viewportHeight) + 0.75 * rem;
-      const contentEdge = wideLayout.matches ? viewportHeight : bottomNavigation.getBoundingClientRect().top;
-      const needed = Math.ceil(measuredStatus.getBoundingClientRect().bottom + pickerHeight - contentEdge);
-      if (needed <= 0) return;
-
-      const available = root.scrollHeight - viewportHeight - window.scrollY;
-      if (needed > available) {
-        const view = byId("prediction-view");
-        const padding = parseFloat(view.style.paddingBlockEnd) || 0;
-        view.style.paddingBlockEnd = `${padding + Math.ceil(needed - available)}px`;
-      }
-      window.scrollBy({ top: needed, behavior: reduceMotion.matches ? "instant" : "smooth" });
-    });
-  }
-
-  measuredStatus.addEventListener("pointerdown", makeRoomForMeasuredPicker, { passive: true });
-  measuredStatus.addEventListener("click", makeRoomForMeasuredPicker);
-  measuredStatus.addEventListener("keydown", (event) => {
-    if (["Enter", " ", "ArrowDown", "ArrowUp", "F4"].includes(event.key)) makeRoomForMeasuredPicker(event);
-  });
-
-  // 選單開著時再按一次框，或按選單以外的地方，就收起來。有的手機瀏覽器不會自己收（或收了又馬上打開），
-  // 所以由這裡收，並擋下瀏覽器對這一按的預設動作。
-  const measuredField = measuredStatus.closest("label");
-  let pressedWhileOpen = false;
-  let pressHandled = false;
-
-  function isOnMeasuredBox({ target, clientX, clientY }) {
-    // 選單的邊緣也算在 select 裡，要看位置才分得出按的是不是框。
-    const box = measuredStatus.getBoundingClientRect();
-    return target === measuredStatus && clientX >= box.left && clientX <= box.right &&
-      clientY >= box.top && clientY <= box.bottom;
-  }
-
-  // 瀏覽器沒有收起選單的指令，但同時只會開著一個彈出層：開一下這個空的，選單就照它平常的方式淡出，
-  // 途中再按一次框也會從當下的樣子接著打開。
-  const pickerDismisser = document.createElement("div");
-  pickerDismisser.popover = "auto";
-  document.body.append(pickerDismisser);
-
-  function dismissMeasuredPicker() {
-    pickerDismisser.showPopover();
-    pickerDismisser.hidePopover();
-    if (!measuredStatus.matches(":open")) return;
-    // 萬一還開著：外觀一換掉，選單就會收。
-    measuredStatus.style.appearance = "none";
-    void measuredStatus.offsetHeight;
-    measuredStatus.style.removeProperty("appearance");
-  }
-
-  function closeMeasuredPicker(event) {
-    if (!pressedWhileOpen) return;
-    if (measuredStatus.contains(event.target) && !isOnMeasuredBox(event)) return;
-    // 同一按會先後送來 mousedown 和 click，只處理一次。
-    if (!pressHandled && measuredStatus.matches(":open")) dismissMeasuredPicker();
-    pressHandled = true;
-    // 按框或欄位名稱時，瀏覽器接著會把剛收起的選單又打開，要擋下來。
-    if (!measuredField.contains(event.target)) return;
-    event.preventDefault();
-    measuredStatus.focus({ preventScroll: true });
-  }
-
-  document.addEventListener("pointerdown", () => {
-    pressedWhileOpen = measuredStatus.matches(":open");
-    pressHandled = false;
-  }, true);
-  document.addEventListener("mousedown", closeMeasuredPicker);
-  document.addEventListener("click", closeMeasuredPicker);
+function followMeasured() {
+  const height = () => measuredStatus.getBoundingClientRect().height + measuredCoordinates.getBoundingClientRect().height;
+  const { open } = measuredStatus;
+  const summary = measuredSummary.getBoundingClientRect();
+  const choicesEnd = measuredChoices.getBoundingClientRect().bottom;
+  const to = summary.height + (open ? choicesEnd - summary.bottom : 0) +
+    (measuredCoordinates.disabled ? 0 : measuredCoordinates.scrollHeight);
+  // 選項打開時露出選項就好；填座標時連底下的比對結果一起露出來。欄位名稱不能捲出上緣。
+  const end = open ? choicesEnd : comparisonBox.getBoundingClientRect().bottom + to - height();
+  const reveal = scrollToShow(measuredField.getBoundingClientRect().top, end);
+  const rest = open ? window.scrollY : scrollToRestore(measuredStatus);
+  const target = open || !measuredCoordinates.disabled ? Math.max(rest, reveal) : rest;
+  followExpansion(measuredStatus, { height, to, target });
 }
+
+measuredStatus.addEventListener("change", () => {
+  updateMeasuredFields();
+  followMeasured();
+});
+
+// 用滑鼠或手指選好就收起來；用方向鍵挑的時候先開著，按 Enter、空白鍵或 Esc 才收。
+measuredStatus.addEventListener("click", (event) => {
+  if (!event.detail) return;
+  if (event.target.closest("label")) measuredStatus.open = false;
+});
+measuredStatus.addEventListener("keydown", (event) => {
+  const choosing = event.target instanceof HTMLInputElement && ["Enter", " "].includes(event.key);
+  if (!measuredStatus.open || !(choosing || event.key === "Escape")) return;
+  event.preventDefault();
+  measuredStatus.open = false;
+});
+measuredStatus.addEventListener("toggle", () => {
+  followMeasured();
+  // 收起來後，選項已經看不見，鍵盤的位置回到框上。
+  if (!measuredStatus.open && measuredStatus.contains(document.activeElement)) measuredSummary.focus({ preventScroll: true });
+});
+measuredCoordinates.addEventListener("input", renderComparison);
+// 按「上一頁」回來時，瀏覽器會自己還原選項，畫面要跟著更新。
+window.addEventListener("pageshow", updateMeasuredFields);
 
 // ---- 熱圖與結果 ----
 
@@ -200,7 +167,6 @@ function renderPredictionHeatmap(prediction) {
   if (prediction) {
     predictionMarker.style.left = (prediction.y - 0.5) / 5 * 100 + "%";
     predictionMarker.style.top = (prediction.x - 0.5) / 5 * 100 + "%";
-    dropBall();
   }
 }
 
@@ -260,10 +226,14 @@ function renderPredictionMeters(result) {
     byId(id).hidden = share == null;
     if (share == null) continue;
     setComparisonBar(id, wholePercent(share), share * 100 + "%");
-    const bar = byId(id).querySelector(".axis-chart-bar");
-    if (canAnimate(bar)) animate(bar, { translate: ["-100% 0", "0 0"] }, "spatial");
   }
   byId("prediction-meters").hidden = Object.values(meters).every((share) => share == null);
+}
+
+function growMeters() {
+  for (const bar of byId("prediction-meters").querySelectorAll(".axis-chart-bar")) {
+    if (canAnimate(bar)) animate(bar, { translate: ["-100% 0", "0 0"] }, "spatial");
+  }
 }
 
 // 這組參數實測過就列出實測落點。
@@ -340,6 +310,10 @@ function renderPrediction(result) {
   renderPredictionDetails(result);
   renderPredictionHeatmap(result);
   renderComparison();
+  if (!result) return;
+  // 動畫一開始，瀏覽器就得先把版面排好；所以內容全部改完才開始，只排一次。
+  dropBall();
+  growMeters();
 }
 
 function clearPrediction() {
