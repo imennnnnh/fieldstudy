@@ -472,7 +472,8 @@ main.is-turning > .workspace { will-change: transform, opacity; }
 
 .nav-lens, .nav-cutout, .nav-glass { visibility: hidden; }
 .site-navigation.is-lensing :is(.nav-lens, .nav-cutout, .nav-glass) { visibility: visible; }
-.site-navigation.is-lensing a { opacity: 0; }
+/* No transition either: nobody sees it, and it would keep the page busy while the compositor moves the lens. */
+.site-navigation.is-lensing a { opacity: 0; transition: none; }
 
 /* Only while the lens is up, so the bars cost no extra layers the rest of the time. */
 .site-navigation.is-lensing :is(.nav-well, .nav-lens, .nav-cutout, .nav-glass) { will-change: transform, opacity; }
@@ -527,6 +528,7 @@ main.is-turning > .workspace { will-change: transform, opacity; }
   position: absolute;
   z-index: auto;
   color: var(--nav-label);
+  transition: none;
 }
 .site-navigation .nav-lens-copy.is-target { color: var(--text); }
 .site-navigation .nav-lens .nav-lens-copy { color: var(--nav-selected); }
@@ -645,9 +647,9 @@ small, .field-help, .file-meta, .report-meta {
 
 .field-label small, .result-label { letter-spacing: 0.02em; }
 
-input, select, button { font: inherit; }
+input, button { font: inherit; }
 
-.field input, select {
+.field > input {
   inline-size: 100%;
   min-inline-size: 0;
   min-block-size: 2.75rem;
@@ -658,123 +660,94 @@ input, select, button { font: inherit; }
   font-variant-numeric: tabular-nums;
 }
 
-.field input:user-invalid { --inner-rim-tint: var(--error); }
+.field > input:user-invalid { --inner-rim-tint: var(--error); }
 
 .parameters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--content-gap); }
 /* 只有選「有效球」才用得到座標欄。和上一欄的間距算在它自己裡面，收起來時才會一起收掉。 */
 #measured-coordinates { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 #measured-coordinates > .field { margin-block-start: var(--content-gap); }
 #measured-coordinates:disabled { display: none; }
-.select-wrap { position: relative; }
-select { appearance: none; padding-inline-end: calc(var(--frame-inset) + 1rem); cursor: pointer; }
+/* 選一個答案：按了在原地往下展開，動畫和報表的「查看完整…」同一套；
+   選項超出畫面時，畫面跟著往下捲，收起來再捲回去（prediction.js）。
+   不用瀏覽器內建的下拉選單：頁面裡只要有一個，滑動換頁時每一格就得重新排版整頁。 */
+.choice { --choice-inset: var(--frame-inset); --check-inset: var(--frame-inset); }
 
-.select-wrap::after {
+/* 只有關和開兩種樣子。按下時不另外變色：一按就開關，多一種亮度，連按時整個框就會一直閃。 */
+.choice > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-block-size: 2.75rem;
+  padding: 0.5rem var(--frame-inset);
+  border-radius: var(--radius-control);
+  background-color: var(--control);
+  list-style: none;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+.choice > summary::-webkit-details-marker { display: none; }
+.choice[open] > summary { background-color: var(--surface-card); }
+
+.choice > summary::after {
   content: "";
-  position: absolute;
-  inset-block-start: 50%;
-  inset-inline-end: var(--frame-inset);
   inline-size: 0.43rem;
   block-size: 0.43rem;
   border-inline-end: 1.5px solid var(--muted);
   border-block-end: 1.5px solid var(--muted);
-  transform: translateY(-72%) rotate(45deg);
-  pointer-events: none;
+  transform: translateY(-2px) rotate(45deg);
+}
+.choice[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+
+/* 三個選項排成一列、各有自己的框，和下面的座標欄同一種；展開時頁面只多一列的高度。 */
+.choice-list {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--content-gap);
+  margin-block-start: var(--content-gap);
 }
 
-@supports (appearance: base-select) and selector(::picker(select)) {
-  @media (forced-colors: none) {
-    #measured-status, #measured-status::picker(select) { appearance: base-select; }
-
-    .select-wrap:has(> #measured-status)::after { display: none; }
-
-    #measured-status {
-      --picker-padding: 0.375rem;
-      --measured-press-color: color-mix(in srgb, var(--surface-card), var(--accent) 10%);
-      align-items: center;
-      padding-inline-end: var(--frame-inset);
-    }
-
-    /* 只有關和開兩種樣子。按下時不另外變色：選單一按就開關，多一種亮度，連按時整個框就會一直閃。 */
-    #measured-status:open { background-color: var(--surface-card); }
-
-    #measured-status::picker-icon {
-      content: "";
-      inline-size: 0.43rem;
-      block-size: 0.43rem;
-      margin-inline-start: auto;
-      border-inline-end: 1.5px solid var(--muted);
-      border-block-end: 1.5px solid var(--muted);
-      transform: translateY(-2px) rotate(45deg);
-    }
-
-    #measured-status:open::picker-icon { transform: translateY(2px) rotate(225deg); }
-
-    #measured-status::picker(select) {
-      position-area: block-end span-inline-end;
-      position-try: normal none;
-      max-block-size: min(9.5rem, 58dvh);
-      margin-block: 0.375rem;
-      padding: var(--picker-padding);
-      border: var(--frame-width) solid var(--control-line);
-      border-radius: var(--radius-card);
-      background: var(--surface);
-      color: var(--text);
-      box-shadow: 0 10px 26px rgb(0 0 0 / 38%);
-      overflow: auto;
-
-      @media (prefers-contrast: no-preference) {
-        @supports (background-clip: border-area) {
-          border-color: transparent;
-          background-image: var(--inner-rim-image), none;
-          background-origin: border-box;
-          background-clip: border-area, border-box;
-        }
-      }
-    }
-
-    #measured-status option {
-      align-items: center;
-      min-block-size: 2.75rem;
-      padding: 0.45rem calc(var(--frame-inset) - var(--picker-padding));
-      border-radius: calc(var(--radius-card) - var(--frame-width) - var(--picker-padding));
-      cursor: pointer;
-    }
-
-    #measured-status option:checked { background: var(--surface-card); color: var(--accent); }
-    @media (hover: hover) {
-      #measured-status option:hover { background-color: var(--surface-quiet); }
-    }
-    #measured-status option:active { background-color: var(--measured-press-color); }
-    #measured-status option:focus-visible { outline-offset: -2px; }
-    #measured-status option::checkmark { order: 1; margin-inline-start: auto; }
-
-    @media (prefers-reduced-motion: no-preference) {
-      /* 框、箭頭和選單用同一個時間和曲線，才會一起動；連按時也會一起從當下的樣子折返。 */
-      #measured-status { transition: background-color var(--press-release); }
-      #measured-status::picker-icon { transition: transform var(--press-release); }
-
-      #measured-status option { transition: background-color var(--motion-color); }
-      #measured-status option:active { transition-duration: var(--motion-press); }
-
-      #measured-status::picker(select) {
-        opacity: 0;
-        translate: 0 -4px;
-        pointer-events: none;
-        transition: opacity var(--press-release), translate var(--press-release),
-          display var(--press-release) allow-discrete, overlay var(--press-release) allow-discrete;
-      }
-
-      #measured-status:open::picker(select) {
-        opacity: 1;
-        translate: 0 0;
-        pointer-events: auto;
-      }
-
-      @starting-style {
-        #measured-status:open::picker(select) { opacity: 0; translate: 0 -4px; }
-      }
-    }
-  }
+.choice-list > label {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  min-block-size: 2.75rem;
+  padding-block: 0.5rem;
+  padding-inline-start: var(--choice-inset);
+  border-radius: var(--radius-control);
+  background-color: var(--control);
+  cursor: pointer;
+}
+/* 選取鈕鋪在字的下面、佔滿整個框，底色和右邊的勾都由它畫。不寫成「框裡有勾選的鈕」（:has）：
+   那樣滑動換頁時，每一格重算樣式要多花好幾倍時間。 */
+.choice-list input {
+  appearance: none;
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: end;
+  margin: 0;
+  padding-inline: 0 var(--check-inset);
+  border-radius: calc(var(--radius-control) - var(--frame-width));
+  cursor: inherit;
+}
+.choice-list input:checked { background-color: var(--surface-card); }
+.choice-list input:focus-visible { outline-offset: calc(var(--frame-width) + 2px); }
+@media (hover: hover) {
+  .choice-list > label:hover > input:not(:checked) { background-color: var(--surface-quiet); }
+}
+.choice-list input:checked::after {
+  content: "";
+  inline-size: 0.35rem;
+  block-size: 0.7rem;
+  margin-inline-end: 0.1rem;
+  border-inline-end: 1.5px solid;
+  border-block-end: 1.5px solid;
+  transform: translateY(-0.1rem) rotate(45deg);
 }
 
 /* ---- 選檔區 ---- */
@@ -937,6 +910,12 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 
 .result-box { display: grid; align-content: start; gap: var(--label-gap); }
 .result-label { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
+
+/* 比對結果：大字結論，旁邊一行說明。 */
+#comparison { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.75rem; }
+#comparison strong { font-size: var(--text-number); font-weight: var(--weight-bold); }
+#comparison.is-compared { color: var(--text); }
+
 #prediction-result[data-state="ready"] { background-color: var(--surface-card); }
 #prediction-result[data-state="error"] { background-color: var(--error-bg); }
 #prediction-result {
@@ -1164,6 +1143,9 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 }
 
 .report-block {
+  /* 各排各的：展開一段時，同一個面板裡其他幾塊只是往下移，不用重新排版。不加 paint：每一塊都多一層裁切，
+     滑動換頁時每一格反而要多花時間分層。 */
+  contain: layout;
   --radius-control: var(--radius-inner);
   gap: var(--content-gap);
   padding: var(--frame-inset);
@@ -1206,12 +1188,12 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
    三角形照瀏覽器原本的大小和位置畫，只是改成可以旋轉。 */
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
   @supports selector(::details-content) and (interpolate-size: allow-keywords) {
-    .report-details, #measured-coordinates { interpolate-size: allow-keywords; }
+    .report-details, .choice, #measured-coordinates { interpolate-size: allow-keywords; }
 
-    .report-details::details-content { display: flow-root; }
+    :is(.report-details, .choice)::details-content { display: flow-root; }
     #measured-coordinates:disabled { display: grid; content-visibility: hidden; }
 
-    .report-details::details-content, #measured-coordinates {
+    .report-details::details-content, .choice::details-content, #measured-coordinates {
       block-size: 0;
       overflow: clip;
       overflow-clip-margin: 5px;
@@ -1220,7 +1202,13 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
         opacity var(--motion-expand) var(--motion-ease-effects), content-visibility var(--motion-expand) allow-discrete;
     }
 
-    .report-details[open]::details-content, #measured-coordinates:enabled { block-size: auto; opacity: 1; }
+    .report-details[open]::details-content, .choice[open]::details-content, #measured-coordinates:enabled {
+      block-size: auto;
+      opacity: 1;
+    }
+
+    .choice > summary { transition: background-color var(--press-release); }
+    .choice > summary::after { transition: transform var(--motion-spatial); }
 
     .report-details > summary { list-style: none; transition: background-color var(--motion-color); }
     .report-details > summary::-webkit-details-marker { display: none; }
@@ -1703,7 +1691,7 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   .report-block, .fold-cell, .model-result, #landing-grid tbody td,
   .prediction-net, .prediction-heatmap-cell,
   .table-wrap, .report-details > summary,
-  .field input, .field select, .result-box, .report-empty
+  .field > input, .choice > summary, .choice-list > label, .result-box, .report-empty
 ) {
   --inner-rim-image: linear-gradient(
     to bottom,
@@ -1796,11 +1784,8 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 
 @media (min-width: 68rem) {
   /* 內容少的面板橫跨整排，裡面分左右兩欄：不和高度不同的面板並排，底下就不會空一塊。 */
-  #training, #measurement { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  :is(#training, #measurement) > :not(.file-group, form, .measurement-fields, .result-box) { grid-column: 1 / -1; }
-  /* 和實測比對：結果框和「實測結果」那一欄一樣高，兩邊都從上面對齊，座標欄開合時上面的字和框才不會移位。 */
-  .measurement-fields { align-self: start; }
-  #measurement > .result-box { gap: var(--text-gap); padding-block: 0.75rem; }
+  #training { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #training > :not(.file-group, form) { grid-column: 1 / -1; }
 
   /* 訓練資料：左邊已保存的檔案、右邊加新檔案，兩個框和兩顆按鈕各自切齊。 */
   .file-group + form { margin-block-start: 0; }
@@ -1926,6 +1911,17 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   .site-header.is-compact .model-state { opacity: 0; transition-delay: 0ms; pointer-events: none; }
 
   main { padding-block-end: var(--mobile-nav-reserve); }
+
+  /* 三個選項並排比較窄：字照樣和上面切齊，勾靠右一點才放得下；更窄的手機兩邊都少留一點。 */
+  .choice { --check-inset: 0.75rem; }
+  .choice-list { column-gap: 0.5rem; }
+  @media (width <= 22rem) {
+    .choice { --choice-inset: 0.625rem; --check-inset: 0.375rem; }
+    .choice-list { column-gap: 0.25rem; font-size: var(--text-md); }
+  }
+
+  /* 說明固定在結論下面一行，填完座標時框才不會突然變高。 */
+  #comparison > span { flex-basis: 100%; }
   body::after { display: none; }
 
   @supports (backdrop-filter: blur(6px)) {
@@ -1981,6 +1977,24 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   .bottom-navigation.has-lens { touch-action: pan-y; }
 }
 
+/* ---- 跟不上的手機 ---- */
+
+/* 由 common.js 判斷。毛玻璃的模糊佔了一格畫面一半以上的繪圖時間，所以改成不透明的底色；
+   上下緣原本模糊淡出的地方，改成直接淡到頁面的底色。其他外觀都不變。 */
+@supports (backdrop-filter: blur(8px)) and (mask-composite: exclude) {
+  :root.is-lite {
+    --toolbar-blur: none;
+    --toolbar-tint: var(--surface);
+    --toolbar-tint-top: transparent;
+  }
+  .is-lite :is(.site-header, main)::before, .is-lite body::after {
+    background: linear-gradient(var(--scroll-fade-direction, to top), transparent, color-mix(in srgb, var(--page) 90%, transparent) 82%);
+    backdrop-filter: none;
+    mask-image: none;
+  }
+  .is-lite .nav-lens-view { filter: none; }
+}
+
 /* ---- 依系統的輔助設定調整 ---- */
 
 @media (prefers-reduced-motion: reduce) {
@@ -2027,8 +2041,6 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   /* !important, because navigation.js sets the opacity of the well while the selection moves. */
   .nav-well { opacity: 1 !important; border: 0; background: transparent; outline: 2px solid Highlight; outline-offset: -2px; }
   :focus-visible, .file-picker:has(input:focus-visible) { outline-color: Highlight; }
-  select { appearance: auto; }
-  .select-wrap::after { display: none; }
   .prediction-ball { border-color: CanvasText; box-shadow: none; forced-color-adjust: none; }
   .prediction-ramp, .prediction-heatmap-cell { forced-color-adjust: none; }
 }

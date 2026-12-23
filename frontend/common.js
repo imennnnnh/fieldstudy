@@ -99,6 +99,57 @@ function stopAnimations(element) {
   }
 }
 
+// ---- 跟不上的手機 ----
+
+// 毛玻璃的模糊最吃顯示晶片。記憶體很小的手機一開始就不用；其他的先看捲動和滑動換頁時每一格隔多久，
+// 大半都太慢才換掉（樣式見 styles.css 的 .is-lite）。換掉後到關掉網頁前都不換回來，才不會忽明忽暗。
+const slowFrame = 25;
+const framesToJudge = 30;
+let smoothRounds = 0;
+let frameWatch = 0;
+let lastFrame = 0;
+let lastMovement = 0;
+let frameTimes = [];
+
+function useLiteEffects() {
+  document.documentElement.classList.add("is-lite");
+  window.removeEventListener("scroll", watchFrames);
+}
+
+// 連續四輪都跟得上就不再看，平常不多花力氣。
+function judgeFrames() {
+  const slow = frameTimes.filter((time) => time > slowFrame).length;
+  frameTimes = [];
+  if (slow > framesToJudge / 2) {
+    useLiteEffects();
+    return false;
+  }
+  smoothRounds = slow > framesToJudge / 4 ? 0 : smoothRounds + 1;
+  if (smoothRounds < 4) return true;
+  window.removeEventListener("scroll", watchFrames);
+  return false;
+}
+
+function watchFrame(now) {
+  frameWatch = 0;
+  if (now - lastMovement > 100) return;
+  if (lastFrame) frameTimes.push(now - lastFrame);
+  lastFrame = now;
+  if (frameTimes.length < framesToJudge || judgeFrames()) frameWatch = requestAnimationFrame(watchFrame);
+}
+
+// 畫面在動的時候呼叫；停下來 0.1 秒就不再算。
+function watchFrames() {
+  if (smoothRounds >= 4 || document.documentElement.classList.contains("is-lite")) return;
+  lastMovement = performance.now();
+  if (frameWatch) return;
+  lastFrame = 0;
+  frameWatch = requestAnimationFrame(watchFrame);
+}
+
+if (navigator.deviceMemory <= 2) useLiteEffects();
+else window.addEventListener("scroll", watchFrames, { passive: true });
+
 function reveal(element, { distance = 8, scale = 1 } = {}) {
   if (!canAnimate(element)) return;
   stopAnimations(element);
