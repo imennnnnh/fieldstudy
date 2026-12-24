@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>桌球發球機系統</title>
-  <link rel="stylesheet" href="/static/styles.css?v=176">
+  <link rel="stylesheet" href="/static/styles.css?v=177">
   <script src="/static/common.js?v=7" defer></script>
-  <script src="/static/report.js?v=4" defer></script>
+  <script src="/static/report.js?v=5" defer></script>
   <script src="/static/navigation.js?v=21" defer></script>
   <script src="/static/prediction.js?v=11" defer></script>
-  <script src="/static/app.js?v=72" defer></script>
+  <script src="/static/app.js?v=73" defer></script>
 </head>
 <body>
   <div id="page-start" aria-hidden="true"></div>
@@ -43,7 +43,7 @@
             <button class="action-button action-button--secondary" id="clear-training-files" type="button" disabled>清除已上傳資料</button>
           </div>
           <form id="training-form">
-            <p class="field-help" id="training-file-help">只選新收集的 Excel，訓練時會自動合併已保存的檔案</p>
+            <p class="field-help" id="training-file-help">只選新收集或改正過的 Excel：新的會和已保存的合併，改正過的會換掉舊的</p>
             <label class="file-picker" for="files">
               <span class="file-icon" aria-hidden="true"></span>
               <span class="file-copy">
@@ -62,6 +62,24 @@
           <p id="train-status" class="feedback" role="status"></p>
           <progress id="train-progress" aria-label="整體訓練進度" hidden></progress>
           <p id="data-counts" class="field-help"></p>
+        </section>
+
+        <section class="panel" id="training-review" aria-labelledby="training-review-heading" hidden>
+          <h2 id="training-review-heading">這次訓練的檢查</h2>
+          <p id="replaced-files" class="field-help"></p>
+          <section class="report-block" id="review-comparison" aria-labelledby="review-verdict">
+            <h3 id="review-verdict"></h3>
+            <p id="review-hits" class="report-hits"></p>
+            <p id="review-advice" class="note" hidden><span id="review-fix">先核對下面的列，改好再上傳一次。</span>如果發球機換過或調整過，舊資料已經不適用，請清除已上傳資料，只用新資料訓練</p>
+          </section>
+          <section class="report-block" aria-labelledby="suspect-count">
+            <h3 id="suspect-count"></h3>
+            <p id="suspect-advice" class="report-hits">請翻紀錄對一下，沒記錯就不用改</p>
+            <details class="report-details" id="suspect-details">
+              <summary>查看是哪幾列</summary>
+              <div class="report-detail-content" id="suspect-tables"></div>
+            </details>
+          </section>
         </section>
         <!-- /只在系統 -->
 

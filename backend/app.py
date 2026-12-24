@@ -22,11 +22,12 @@ from starlette.staticfiles import StaticFiles
 from .evaluation import cell_probabilities, hit_rates
 from .excel_loader import PARAMETERS, DataError, parse_integer, read_excel
 from .models import predict_axis, valid_probability
+from .review import compare_runs, suspicious_rows
 from .site_page import SITE_DATA, public_page
 from .site_table import STEPS, build_site_table
 from .storage import (
     HONEST_SEEN_EVALUATION_VERSION, clear_training_files, load_latest, load_training_files, publish, read_json,
-    stage_training_files, write_json,
+    replaced_files, stage_training_files, write_json,
 )
 from .training import TrainingError, train
 
@@ -37,6 +38,7 @@ LOGGER = logging.getLogger(__name__)
 ACTIVE_STATUSES = {"uploading", "running"}
 SITE_TABLE_ERROR = "訓練完成，但網站的表沒有更新。請再按一次「用已保存的檔案重新訓練」。"
 TRAINING_FILES_ERROR = "無法載入已保存的訓練檔案，請查看後端終端機訊息。"
+WORSE_MODEL = "新模型比上一版差，所以沒有換上"
 NO_STORE = {"Cache-Control": "no-store"}
 # 只接受用這些網址連進來：這台電腦自己，以及手機用的 Tailscale。
 # 惡意網站可以把自己的網址指到這台電腦，假裝是系統的網頁；但網址仍是它自己的，所以會被擋下。
@@ -44,9 +46,10 @@ ALLOWED_HOSTS = ("127.0.0.1", "localhost", "*.ts.net")
 
 
 def update_job(state, status, phase, message, **details):
-    """更新目前訓練任務，並嘗試保存狀態。"""
-    if "counts" in state.job:
-        details.setdefault("counts", state.job["counts"])
+    """更新目前訓練任務，並嘗試保存狀態；資料統計和把關結果一路保留到下一次訓練。"""
+    for name in ("counts", "review"):
+        if name in state.job:
+            details.setdefault(name, state.job[name])
     state.job = {
         "run_id": state.job["run_id"],
         "status": status, "phase": phase, "message": message,
@@ -231,7 +234,7 @@ async def start_training(request):
             uploads = []
             if files or not state.training_files:
                 uploads = excel_uploads(files)
-            training_files, sources, new_filenames = await run_in_threadpool(
+            training_files, sources, new_ids = await run_in_threadpool(
                 stage_training_files, state.data_dir, run_id, state.training_files, uploads,
             )
             if not sources:
@@ -248,18 +251,18 @@ async def start_training(request):
         update_job(state, "failed", "uploading", message)
         raise HTTPException(500, message) from error
 
-    if uploads and not new_filenames:
+    if uploads and not new_ids:
         state.job = previous_job
         persist_job(state)
         raise HTTPException(409, "沒有新增的訓練檔案")
 
     update_job(state, "running", "reading", "準備讀取 Excel")
-    state.task = asyncio.create_task(train_in_background(state, run_id, sources, training_files))
+    state.task = asyncio.create_task(train_in_background(state, run_id, sources, training_files, new_ids))
     return JSONResponse(job_payload(state), status_code=202)
 
 
-async def train_in_background(state, run_id, sources, training_files):
-    """讀取資料、訓練模型並在成果完整時發布。"""
+async def train_in_background(state, run_id, sources, training_files, new_ids):
+    """讀取資料、訓練模型並在成果完整時發布；比上一版差的模型不發布。"""
     loop = asyncio.get_running_loop()
     # 訓練和算網站的表共用一條進度條，總步數從頭到尾不變。
     table_steps = STEPS if state.site_data else 0
@@ -276,11 +279,25 @@ async def train_in_background(state, run_id, sources, training_files):
         loop.call_soon_threadsafe(update)
 
     def run():
+        """回傳（正式模型, 下次要沿用的檔案）；新模型比上一版差時，正式模型是 None。"""
         balls, counts = read_excel(sources, progress)
+        replaced = replaced_files(sources, balls, new_ids)
+        kept = [source for source in sources if source.file_id not in replaced]
+        files = [file for file, source in zip(training_files, sources, strict=True) if source in kept]
+        if replaced:
+            balls, counts = read_excel(kept, progress)
         progress("reading", "Excel 已展開為逐球資料", counts=counts)
-        models, records, report = train(balls, counts, run_id, progress)
-        progress("publishing", "保存模型、逐折驗證紀錄與報表")
-        return publish(state.artifacts, run_id, models, records, report, training_files)
+        models, records, report, chances = train(balls, counts, run_id, progress)
+        # 清除已上傳資料後是重新開始，不和之前的模型比。
+        comparison = compare_runs(state.published, records) if state.published and state.training_files else None
+        progress("publishing", "保存模型、逐折驗證紀錄與報表", review={
+            "replaced": list(replaced.values()),
+            "comparison": comparison,
+            "suspects": suspicious_rows(balls, records, chances, new_ids),
+        })
+        if comparison and comparison["verdict"] == "worse":
+            return None, files
+        return publish(state.artifacts, run_id, models, records, report, files), files
 
     def table_progress(completed):
         progress(
@@ -289,7 +306,7 @@ async def train_in_background(state, run_id, sources, training_files):
         )
 
     try:
-        published = await run_in_threadpool(run)
+        published, files = await run_in_threadpool(run)
     except (DataError, TrainingError) as error:
         update_job(state, "failed", state.job["phase"], str(error), **getattr(error, "details", {}))
     # 未預期的背景錯誤也必須標成訓練失敗，讓使用者能重試。
@@ -301,9 +318,12 @@ async def train_in_background(state, run_id, sources, training_files):
             message = "訓練失敗，請查看後端終端機訊息。"
         update_job(state, "failed", phase, message)
     else:
+        if published is None:
+            update_job(state, "rejected", "rejected", WORSE_MODEL + ("，這次的檔案也沒有加入" if new_ids else ""))
+            return
         # 新模型先上線，算表的時候就能用它預測。
         state.published = published
-        state.training_files = training_files
+        state.training_files = files
         message = "訓練完成"
         if state.site_data:
             try:

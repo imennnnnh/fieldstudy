@@ -10,8 +10,6 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from hashlib import sha256
 from itertools import product
-from pathlib import Path
-from tempfile import NamedTemporaryFile
 
 import numpy as np
 
@@ -19,7 +17,7 @@ from .evaluation import VALIDITY_BANDS, axis_probabilities, hit_rates
 from .excel_loader import PARAMETERS
 from .models import predict_axis, valid_probability
 from .site_page import NO_PROBABILITY, ROOT, SITE_DATA
-from .storage import load_latest
+from .storage import load_latest, replace_file
 
 
 # 四參數各有幾種：仰角 28、左右 9、旋球 59、強度 99。表依這個順序排，強度變化最快。
@@ -99,18 +97,6 @@ def describe(published, packed):
         "accuracy": hit_rates(report["validation_hits"], report["evaluation"]),
         "report": report,
     }
-
-
-def replace_file(path, content):
-    """先寫暫存檔再一次取代，中途失敗時舊的表仍然完整。"""
-    with NamedTemporaryFile(dir=path.parent, delete=False) as stream:
-        temporary = Path(stream.name)
-        try:
-            stream.write(content)
-            stream.close()
-            temporary.replace(path)
-        finally:
-            temporary.unlink(missing_ok=True)
 
 
 def build_site_table(published, directory, progress):

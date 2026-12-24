@@ -16,7 +16,7 @@ from .excel_loader import PARAMETERS, PARAMETER_KEYS, is_valid
 # engineer、LandingFeatures、AdaptiveMLP 在這裡沒有用到，但已保存的舊模型檔記的是這個位置，拿掉就讀不回來。
 from .models import (  # noqa: F401  pylint: disable=unused-import
     ALGORITHMS, BASE_ALGORITHMS, ENSEMBLE_WEIGHTS, RANDOM_SEED, AdaptiveMLP, LandingFeatures,
-    engineer, make_model, make_validity_model, predict_axis, single_threaded, valid_probability,
+    engineer, make_model, make_validity_model, predict_axis, single_threaded, valid_probability, within_table,
 )
 from .trajectory import fit_trajectories
 
@@ -261,13 +261,15 @@ def cross_validate(features, coordinates, folds, fold_physics, steps):
             estimates = {}
             for algorithm in BASE_ALGORITHMS:
                 steps.start("cross_validation", round_message(fold, axis))
-                model = make_model(algorithm, physics).fit(features[training], target)
-                estimates[f"{algorithm}{axis}"] = predict_axis(model, features[validation])
+                model = make_model(algorithm, column, physics).fit(features[training], target)
+                estimates[f"{algorithm}{axis}"] = model.predict(features[validation])
+            # 順序和正式模型一樣：先平均，再拉回桌面；考的才是真正會上線的那個模型。
             estimates[f"ENS{axis}"] = np.average(
                 list(estimates.values()), axis=0, weights=list(ENSEMBLE_WEIGHTS.values()),
             )
             estimates[BASELINES[column]] = np.full(len(validation), target.mean())
             for name, values in estimates.items():
+                values = within_table(values)
                 predictions[name][validation] = values
                 scores[name][fold] = float(mean_squared_error(coordinates[validation, column], values))
     return scores, predictions, fold_names
@@ -328,7 +330,7 @@ def seen_evaluation(features, coordinates, groups, winners, folds, fold_physics,
             steps.start("seen_validation", round_message(fold, axis))
             if not scored[validation].any():
                 continue
-            model = make_model(CANDIDATES[winners[axis]][0], physics).fit(
+            model = make_model(*CANDIDATES[winners[axis]], physics).fit(
                 features[training], coordinates[training, column],
             )
             predicted[validation, column] = predict_axis(model, features[validation])
@@ -364,9 +366,9 @@ def prepare_validity(balls):
 
 
 def train_validity(data, physics, fold_physics, steps):
-    """五折驗證並重訓有效球機率模型；資料不足時回傳原因，不中斷落點訓練。"""
+    """五折驗證並重訓有效球機率模型，回傳（正式模型, 報表, 每顆球的留出機率）；資料不足時報表只有原因，不中斷落點訓練。"""
     if data["reason"]:
-        return None, {"available": False, "reason": data["reason"]}
+        return None, {"available": False, "reason": data["reason"]}, None
     features, labels = data["features"], data["labels"]
     probabilities = np.empty(len(labels))
     baseline = np.empty(len(labels))
@@ -382,7 +384,7 @@ def train_validity(data, physics, fold_physics, steps):
         "method": data["method"],
         "groups": data["groups"],
         **summarize_validity(labels, probabilities, baseline),
-    }
+    }, probabilities
 
 
 # ---- 整趟訓練 ----
@@ -429,7 +431,10 @@ def count_steps(validity):
 
 
 def train(balls, counts, run_id, progress):
-    """用逐球資料完成整趟訓練，回傳（正式模型, 逐球驗證紀錄, 報表）。"""
+    """用逐球資料完成整趟訓練，回傳（正式模型, 逐球驗證紀錄, 報表, 每顆球的留出有效機率）。
+
+    逐球驗證紀錄只有有效球；留出有效機率和 balls 同順序（含無效球），沒有這個模型時是 None。
+    """
     valid_balls = [ball for ball in balls if is_valid(ball.landing)]
     counts = {
         **counts, "training_balls": len(valid_balls),
@@ -481,9 +486,9 @@ def train(balls, counts, run_id, progress):
     models = {}
     for column, axis in enumerate("xy"):
         steps.start("refitting", AXIS_NAMES[axis])
-        model = make_model(CANDIDATES[winners[axis]][0], physics)
+        model = make_model(*CANDIDATES[winners[axis]], physics)
         models[axis] = single_threaded(model.fit(features[~outliers], coordinates[~outliers, column]))
-    validity_model, validity = train_validity(validity_data, physics, validity_physics, steps)
+    validity_model, validity, chances = train_validity(validity_data, physics, validity_physics, steps)
     if validity_model is not None:
         models["valid"] = validity_model
     return models, records, {
@@ -499,4 +504,4 @@ def train(balls, counts, run_id, progress):
         "baseline_evaluation": evaluate(records, *BASELINES),
         "validity": validity,
         "note": REPORT_NOTE,
-    }
+    }, chances
