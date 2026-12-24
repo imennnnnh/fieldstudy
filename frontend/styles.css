@@ -1339,7 +1339,8 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 
 .validation-error-series .axis-chart-track { grid-column: 1 / -1; }
 #validation-baseline-error, #validity-baseline { --axis-chart-fill: var(--chart-secondary); color: var(--muted); }
-.report-hits { font-size: var(--text-md); word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
+.report-hits, #suspect-count { word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
+.report-hits { font-size: var(--text-md); }
 .report-headline { font-size: var(--text-display); font-weight: var(--weight-semibold); }
 .report-headline strong { font-size: var(--text-hero); font-weight: var(--weight-bold); line-height: 1.2; }
 .validation-error-value { font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -1505,6 +1506,9 @@ thead { color: var(--muted); }
 tbody th { font-weight: var(--weight-medium); }
 thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 #scores :is(thead th, td):last-child { background-color: var(--surface); color: var(--text); font-weight: var(--weight-bold); }
+/* 要核對的列：四參數寫在列號下面，手機上不必左右捲。 */
+#suspect-tables small { display: block; }
+#suspect-tables td:last-child { white-space: normal; }
 
 /* ---- 落點表 ---- */
 

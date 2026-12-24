@@ -29,6 +29,7 @@ let canRetrain = false;
 let submittedRun = null;
 let displayedRun = null;
 let latestRun = null;
+let reviewedRun = null;
 let polling = null;
 let pollTimer;
 
@@ -95,7 +96,7 @@ function renderJob(job) {
   trainingActive = activeJob(job);
   if (submittedRun && submittedRun === job.run_id && !trainingActive) {
     submittedRun = null;
-    if (job.status === "completed") {
+    if (job.status !== "failed") {
       files.value = "";
       renderSelectedTrainingFiles();
     }
@@ -126,9 +127,81 @@ function renderJob(job) {
   if (stage) message = stage + " · " + message;
   if (!progress.hidden) message += "（已完成 " + Math.round(100 * job.completed / job.total) + "%）";
   if (job.status === "failed") message = "訓練失敗｜" + message;
-  showStatus("train-status", message, job.status === "failed");
+  showStatus("train-status", message, job.status === "failed" || job.status === "rejected");
   const counts = job.status === "completed" ? null : job.counts;
   setText(byId("data-counts"), counts ? formatCounts(counts) : "");
+  renderReview(job);
+}
+
+// ---- 訓練完的檢查：和上一版比、要核對的列 ----
+
+const verdicts = {
+  better: "新模型比較準，已換上",
+  same: "兩版差不多，已換上新模型",
+  worse: "新模型比較差，沒有換上",
+};
+
+function renderComparison(comparison) {
+  byId("review-comparison").hidden = !comparison;
+  if (!comparison) return;
+  const { verdict, before, after } = comparison;
+  // 分出高下了，每 100 顆猜中的顆數卻一樣時，改用 1,000 顆來說。
+  const balls = verdict !== "same" && Math.round(100 * after) === Math.round(100 * before) ? 1000 : 100;
+  setText(byId("review-verdict"), verdicts[verdict]);
+  // 用不換行的空格（\u00A0），手機上才會從逗號後面換行，不會把數字和前後的字拆開。
+  setText(byId("review-hits"), `${number.format(balls)} 顆沒學過的球，` +
+    `猜中 ${Math.round(balls * after)} 顆（上一版 ${Math.round(balls * before)} 顆）`.replaceAll(" ", "\u00A0"));
+  byId("review-advice").hidden = verdict !== "worse";
+}
+
+// 一列五球的結果，相同的合起來寫，例如「(3, 4) ×4、未過網」。
+function summarizeLandings(landings) {
+  const counts = new Map();
+  for (const landing of landings) counts.set(landing, (counts.get(landing) ?? 0) + 1);
+  return [...counts].map(([landing, count]) => landing.replace(/\s*,\s*/, ", ") + (count > 1 ? ` ×${count}` : "")).join("、");
+}
+
+function expectedResult({ reason, predicted }) {
+  if (reason === "landing") return formatLanding(...predicted.map(Math.round));
+  return reason === "invalid" ? "有效球" : "無效球";
+}
+
+// 被挑出來不一定是記錯，也可能是當時機台不穩或模型猜錯，所以只說「差很多」。
+function renderSuspects({ new_only: newOnly, rows }) {
+  setText(byId("suspect-count"), (newOnly ? "這次上傳的資料，" : "") +
+    (rows.length ? `有\u00A0${number.format(rows.length)}\u00A0列` : "沒有一列") + "和模型猜的差很多");
+  for (const id of ["review-fix", "suspect-advice", "suspect-details"]) byId(id).hidden = !rows.length;
+
+  const sheets = new Map();
+  for (const row of rows) {
+    const name = `${row.filename}／${row.sheet}`;
+    sheets.set(name, [...(sheets.get(name) ?? []), row]);
+  }
+  const withDetail = (text, detail) => make("span", "", text, make("small", "", detail));
+  byId("suspect-tables").replaceChildren(...[...sheets].map(([name, found]) => buildTable(
+    name, [withDetail("Excel 列", "四參數"), "模型猜", "實測"],
+    found.map((row) => [
+      withDetail(`第 ${row.row} 列`, row.parameters.join("、")), expectedResult(row),
+      withDetail(summarizeLandings(row.landings), row.like_row ? `像第 ${row.like_row} 列的結果` : ""),
+    ]),
+    (cell, content) => cell.append(content),
+  )));
+}
+
+function renderReview(job) {
+  // 新模型上線（或確定不換）之後才有結論；沒有換過訓練就不必重畫。
+  const review = ["site_table", "completed", "rejected"].includes(job.phase) ? job.review : null;
+  const run = review ? job.run_id : null;
+  if (run === reviewedRun) return;
+  reviewedRun = run;
+  const panel = byId("training-review");
+  panel.hidden = !review;
+  if (!review) return;
+  setText(byId("replaced-files"), job.status === "rejected" ? "" : review.replaced.map(({ old, new: current }) =>
+    old === current ? `「${old}」已換成這次上傳的版本` : `「${old}」已換成「${current}」`).join("，"));
+  renderComparison(review.comparison);
+  renderSuspects(review.suspects);
+  reveal(panel);
 }
 
 // ---- 定時更新訓練狀態與報表 ----

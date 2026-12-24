@@ -13,7 +13,7 @@ from sklearn.metrics import roc_auc_score
 VALIDITY_BANDS = (0.0, 0.2, 0.5, 0.8, 1.0)
 
 # 每格機率：假設落點以預測值為中心、依常態分布散開，另外留 2% 給偶爾離譜的球（平均分給五格）。
-# 2026-12-22 用一種五折切法估散開寬度、到另一種切法驗證：說 37% 的格子實際 37%，說 68% 的實際 68～70%。
+# 2026-12-24 用一半參數組估散開寬度、到另一半驗證：說 37% 的格子實際 37%，說 58% 的實際 61%，說 77% 的實際 77%。
 CELL_EDGES = np.array([-np.inf, 1.5, 2.5, 3.5, 4.5, np.inf])
 STRAY_SHARE = 0.02
 
@@ -24,11 +24,16 @@ def landing_errors(actual, predicted):
     return {"dx": dx, "dy": dy, "distance": hypot(dx, dy)}
 
 
+def nearest_cell(x, y):
+    """預測座標落在哪一格。"""
+    return floor(x + 0.5), floor(y + 0.5)
+
+
 def validation_hits(records):
     same_cell = within_one = 0
     for row in records:
-        x, y = float(row["predicted_x"]), float(row["predicted_y"])
-        same_cell += (floor(x + 0.5), floor(y + 0.5)) == (int(row["actual_x"]), int(row["actual_y"]))
+        predicted = nearest_cell(float(row["predicted_x"]), float(row["predicted_y"]))
+        same_cell += predicted == (int(row["actual_x"]), int(row["actual_y"]))
         within_one += float(row["distance"]) <= 1
     return {"same_cell": same_cell, "within_one": within_one}
 

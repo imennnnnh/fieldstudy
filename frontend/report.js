@@ -7,7 +7,8 @@
 const number = new Intl.NumberFormat("zh-TW");
 const foldLabels = [..."ABCDE"];
 const algorithmNames = {
-  RF: "Random Forest", ET: "Extra Trees", HGB: "梯度提升樹", GP: "高斯過程", MLP: "神經網路 MLP", ENS: "模型平均",
+  RF: "Random Forest", ET: "Extra Trees", HGB: "梯度提升樹", GP: "高斯過程", SIM: "球路模擬", MLP: "神經網路 MLP",
+  ENS: "模型平均",
 };
 // X 是前後（1 靠網、5 離網最遠），Y 是左右（球員 A 視角）。
 const axisNames = { X: "前後（X 軸）", Y: "左右（Y 軸）" };
@@ -28,7 +29,7 @@ function makeList(className, items) {
   return list;
 }
 
-function renderTable(id, caption, columns, rows, renderCell = (cell, value) => { cell.textContent = value; }) {
+function buildTable(caption, columns, rows, renderCell = (cell, value) => { cell.textContent = value; }) {
   const heading = (label, scope) => {
     const cell = make("th", "", label);
     cell.scope = scope;
@@ -47,7 +48,11 @@ function renderTable(id, caption, columns, rows, renderCell = (cell, value) => {
   wrapper.tabIndex = 0;
   wrapper.setAttribute("role", "region");
   wrapper.setAttribute("aria-label", caption);
-  byId(id).replaceChildren(wrapper);
+  return wrapper;
+}
+
+function renderTable(id, ...table) {
+  byId(id).replaceChildren(buildTable(...table));
 }
 
 function formatCounts(counts) {
