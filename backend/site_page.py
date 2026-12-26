@@ -4,7 +4,6 @@
 GitHub 更新網站時執行 `python3 -m backend.site_page 輸出資料夾`，所以這裡只用 Python 內建的功能。
 """
 
-import gzip
 import json
 import re
 import shutil
@@ -18,12 +17,14 @@ ROOT = Path(__file__).resolve().parent.parent
 FRONTEND = ROOT / "frontend"
 SITE_DATA = ROOT / "site" / "data"
 # 網站只會有這些檔案，其他一律不上傳。
-STATIC_FILES = ("styles.css", "common.js", "report.js", "navigation.js", "prediction.js", "site.js")
+STATIC_FILES = ("styles.css", "common.js", "motion.js", "report.js", "navigation.js", "prediction.js", "site.js")
 DATA_FILES = ("predictions.json", "predictions.bin")
-# 沒有有效球機率模型時，表裡以這個數字代表「沒有」。
-NO_PROBABILITY = 255
-# 表裡三列各自可能出現的數字：落點 X、Y 是 1.00～5.00 格，有效球機率是 0～100%。
-TABLE_VALUES = (range(100, 501), range(100, 501), (*range(101), NO_PROBABILITY))
+# 答案表裡每組參數佔三個位元組，是三個答案合成的一個數字（見 site_table.py 的 encode()）：
+# 落點 X、Y 是 1.00～5.00 格，各有 401 種；有效球機率是 0～100%，沒有這個模型時記成 101。
+ANSWER_BYTES = 3
+AXIS_STEPS = 401
+NO_PROBABILITY = 101
+ANSWER_LIMIT = AXIS_STEPS ** 2 * (NO_PROBABILITY + 1)
 
 # 網頁裡標示「只在系統」的段落，訪客看不到。
 SYSTEM_ONLY = re.compile(r"[ \t]*<!-- 只在系統 -->.*?<!-- /只在系統 -->[ \t]*\r?\n", re.DOTALL)
@@ -36,7 +37,8 @@ POLICY = (
 HEAD = f"""<meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="{POLICY}">
   <meta name="referrer" content="no-referrer">
-  <meta name="description" content="輸入桌球發球機的四個設定，預測球會落在桌上哪一格。">"""
+  <meta name="description" content="輸入桌球發球機的四個設定，預測球會落在桌上哪一格。">
+  <link rel="preload" id="site-data" href="data/predictions.json?v=VERSION" as="fetch" crossorigin>"""
 REPLACEMENTS = (
     ('<meta charset="utf-8">', HEAD),
     ("/static/app.js", "/static/site.js"),
@@ -50,6 +52,11 @@ REPLACEMENTS = (
 )
 
 
+def fingerprint(path):
+    """檔案內容的指紋：內容有任何不同，指紋就不同。"""
+    return sha256(path.read_bytes()).hexdigest()
+
+
 def public_page():
     """把系統的網頁改成公開版；找不到要改的地方就停下來，不會放出改到一半的網頁。"""
     page, removed = SYSTEM_ONLY.subn("", (FRONTEND / "index.html").read_text(encoding="utf-8"))
@@ -59,25 +66,22 @@ def public_page():
         if original not in page:
             raise ValueError(f"網頁裡找不到「{original}」。")
         page = page.replace(original, replacement)
-    return page
+    # 內容沒變時編號也不變，瀏覽器就用存著的那一份。
+    return page.replace("VERSION", fingerprint(SITE_DATA / "predictions.json")[:12])
 
 
 def check_table(directory):
     """答案表壞掉、不完整，或兩個檔案不是同一次算出來的，就停下來；GitHub 會繼續用原本的網站。"""
     info = json.loads((directory / "predictions.json").read_text(encoding="utf-8"))
-    packed = directory / "predictions.bin"
-    if sha256(packed.read_bytes()).hexdigest() != info.get("table_sha256"):
+    table = directory / "predictions.bin"
+    if fingerprint(table) != info.get("table_sha256"):
         raise ValueError("predictions.bin 和 predictions.json 不是同一次算出來的，請重新計算答案表。")
-    count = prod(info["sizes"])
-    # 格式見 site_table.py 的 encode()。只多讀一個位元組就知道有沒有太長，不必整份解開。
-    with gzip.open(packed) as stream:
-        numbers = stream.read(6 * count + 1)
-    if len(numbers) != 6 * count:
+    numbers = table.read_bytes()
+    if len(numbers) != ANSWER_BYTES * prod(info["sizes"]):
         raise ValueError("答案表的大小不對，請重新計算答案表。")
-    for row, allowed in enumerate(TABLE_VALUES):
-        low, high = (numbers[(2 * row + part) * count:(2 * row + part + 1) * count] for part in range(2))
-        if not {first + 256 * second for first, second in set(zip(low, high))} <= set(allowed):
-            raise ValueError("答案表裡有不可能的數字，請重新計算答案表。")
+    # 三個答案都合理時，合成的數字一定小於 ANSWER_LIMIT。三個位元組由高位比到低位，就等於比整個數字。
+    if max(zip(numbers[0::3], numbers[1::3], numbers[2::3])) >= tuple(ANSWER_LIMIT.to_bytes(ANSWER_BYTES, "big")):
+        raise ValueError("答案表裡有不可能的數字，請重新計算答案表。")
 
 
 def build_site(directory):

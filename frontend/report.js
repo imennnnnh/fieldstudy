@@ -1,10 +1,9 @@
 "use strict";
 
 // 報表畫面：訓練資料整理、模型成績。
-// 依序載入 common.js（共用工具）、report.js、navigation.js（導覽）、prediction.js（單球預測）、app.js（操作流程），
-// 五個檔共用同一個全域範圍。
+// 依序載入 common.js（共用工具）、motion.js（動畫）、report.js、navigation.js（導覽）、prediction.js（單球預測）、
+// app.js（操作流程），六個檔共用同一個全域範圍。
 
-const number = new Intl.NumberFormat("zh-TW");
 const foldLabels = [..."ABCDE"];
 const algorithmNames = {
   RF: "Random Forest", ET: "Extra Trees", HGB: "梯度提升樹", GP: "高斯過程", SIM: "球路模擬", MLP: "神經網路 MLP",
@@ -56,14 +55,14 @@ function renderTable(id, ...table) {
 }
 
 function formatCounts(counts) {
-  const outcomes = "有效 " + number.format(counts.valid_balls) +
-    " 球、無效 " + number.format(counts.invalid_balls) +
-    " 球、缺測 " + number.format(counts.missing_balls) + " 球";
-  const total = "共 " + number.format(counts.total_balls) + " 球位，";
+  const outcomes = "有效 " + formatNumber(counts.valid_balls) +
+    " 球、無效 " + formatNumber(counts.invalid_balls) +
+    " 球、缺測 " + formatNumber(counts.missing_balls) + " 球";
+  const total = "共 " + formatNumber(counts.total_balls) + " 球位，";
   const training = counts.training_balls === undefined ? "" :
-    "。納入迴歸 " + number.format(counts.training_balls) + " 球，涵蓋 " +
-    number.format(counts.training_groups) + " 組四參數" +
-    (counts.outlier_balls ? "，其中 " + number.format(counts.outlier_balls) + " 顆離群球不當教材" : "");
+    "。納入迴歸 " + formatNumber(counts.training_balls) + " 球，涵蓋 " +
+    formatNumber(counts.training_groups) + " 組四參數" +
+    (counts.outlier_balls ? "，其中 " + formatNumber(counts.outlier_balls) + " 顆離群球不當教材" : "");
   return total + outcomes + training;
 }
 
@@ -72,9 +71,9 @@ function formatCounts(counts) {
 function renderDataCounts(data) {
   for (const value of byId("report-counts").querySelectorAll("[data-count]")) {
     const count = data[value.dataset.count];
-    setText(value, count == null ? "—" : number.format(count));
+    setText(value, count == null ? "—" : formatNumber(count));
   }
-  setText(byId("fitted-balls"), number.format(data.training_balls - (data.outlier_balls ?? 0)));
+  setText(byId("fitted-balls"), formatNumber(data.training_balls - (data.outlier_balls ?? 0)));
 }
 
 function buildAxisChart(axis, counts, maximum) {
@@ -88,10 +87,10 @@ function buildAxisChart(axis, counts, maximum) {
     return make("li", "axis-chart-row",
       make("span", "", `第 ${index + 1} 格`),
       makeDecoration("span", "axis-chart-track", bar),
-      make("span", "axis-chart-value", `${number.format(count)} 球（${percent(count, total)}）`),
+      make("span", "axis-chart-value", `${formatNumber(count)} 球（${percent(count, total)}）`),
     );
   });
-  const ticks = [0, maximum].map((tick) => make("span", "", number.format(tick)));
+  const ticks = [0, maximum].map((tick) => make("span", "", formatNumber(tick)));
   return make("figure", "axis-chart", caption, makeList("axis-chart-rows", rows),
     makeDecoration("div", "axis-chart-scale", make("div", "axis-chart-ticks", ...ticks)));
 }
@@ -111,7 +110,7 @@ function renderLandingHeatmap(grid) {
     for (const { balls, groups } of grid.map((cells) => cells[x])) {
       const cell = row.insertCell();
       shadeHeatmapCell(cell, maximum ? balls / maximum : 0);
-      cell.append(make("strong", "", number.format(balls)), make("span", "", `${number.format(groups)} 組`));
+      cell.append(make("strong", "", formatNumber(balls)), make("span", "", `${formatNumber(groups)} 組`));
     }
   }
 }
@@ -127,14 +126,14 @@ function renderDistribution(summary) {
   const totalCells = summary.grid.flat().length;
   const unobserved = summary.unobserved_cells;
   const observed = totalCells - unobserved.length;
-  setText(byId("observed-coverage"), `${number.format(observed)}／${number.format(totalCells)} 格`);
-  setText(byId("observed-minimum"), observed ? `${number.format(summary.min_observed_balls)} 球` : "—");
+  setText(byId("observed-coverage"), `${formatNumber(observed)}／${formatNumber(totalCells)} 格`);
+  setText(byId("observed-minimum"), observed ? `${formatNumber(summary.min_observed_balls)} 球` : "—");
   setText(byId("unobserved-cells"), unobserved.length
     ? "未觀測格 " + unobserved.map(([x, y]) => formatLanding(x, y)).join("、") : "");
   setText(byId("coverage-warning"), summary.sparse_cells.length
     ? "少於五組參數、無法分到五折的格子：" + summary.sparse_cells
       .map(({ x, y, balls, groups }) => formatLanding(x, y) + " " +
-        number.format(balls) + " 球／" + number.format(groups) + " 組").join("、")
+        formatNumber(balls) + " 球／" + formatNumber(groups) + " 組").join("、")
     : "");
 }
 
@@ -216,8 +215,8 @@ function renderValidationErrors(evaluation, baseline, hits) {
     ["validation-model-error", evaluation], ["validation-baseline-error", baseline],
   ]) setComparisonBar(id, distance.toFixed(2), `${(distance / maximum) * 100}%`);
   renderHits(byId("validation-hits"), hits, balls);
-  setText(byId("validation-count"), `五折驗證 · ${number.format(balls)} 顆有效球` + (hits
-    ? ` · 差 1 格以內 ${number.format(hits.within_one)} 球 · 猜中同一格 ${number.format(hits.same_cell)} 球` : ""));
+  setText(byId("validation-count"), `五折驗證 · ${formatNumber(balls)} 顆有效球` + (hits
+    ? ` · 差 1 格以內 ${formatNumber(hits.within_one)} 球 · 猜中同一格 ${formatNumber(hits.same_cell)} 球` : ""));
   renderEvaluation("metrics", "迴歸模型與基準線", [["兩軸勝出模型", evaluation], ["基準線", baseline]]);
 }
 
@@ -234,7 +233,7 @@ function renderValidity(validity) {
   for (const [id, accuracy] of [["validity-model", validity.accuracy], ["validity-baseline", validity.baseline_accuracy]]) {
     setComparisonBar(id, percent(accuracy, 1), percent(accuracy, 1));
   }
-  setText(byId("validity-count"), `五折驗證 · ${number.format(validity.balls)} 顆球（含無效球）· 機率 50% 以上算有效`);
+  setText(byId("validity-count"), `五折驗證 · ${formatNumber(validity.balls)} 顆球（含無效球）· 機率 50% 以上算有效`);
   const optional = (value) => (value == null ? "—" : value.toFixed(4));
   renderTable("validity-metrics", "有效球機率模型與基準線", ["指標", "模型", "基準線"], [
     ["正確率（越高越好）", validity.accuracy.toFixed(4), validity.baseline_accuracy.toFixed(4)],
@@ -245,7 +244,7 @@ function renderValidity(validity) {
     validity.bands.map(({ low, high, balls, valid_balls: valid }) => [
       `${Math.round(low * 100)}–${Math.round(high * 100)}%`,
       balls ? percent(valid, balls) : "無資料",
-      number.format(balls),
+      formatNumber(balls),
     ]),
   );
 }
@@ -293,7 +292,7 @@ function renderFoldGuide(split) {
     Object.entries(split.folds).map(([fold, counts]) => [fold, ...[
       counts.training_balls, counts.fitted_balls ?? counts.training_balls, counts.training_groups,
       counts.validation_balls, counts.validation_groups,
-    ].map(number.format)]),
+    ].map(formatNumber)]),
   );
 }
 

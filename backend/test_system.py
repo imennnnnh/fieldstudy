@@ -2,13 +2,13 @@
 
 import asyncio
 import csv
-import gzip
 import io
 import json
 import os
 import re
 import tempfile
 import unittest
+from collections import Counter
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import replace
 from hashlib import sha256
@@ -29,7 +29,9 @@ from .models import (
     valid_probability,
 )
 from .review import MIN_SHARED_SETTINGS, compare_runs, suspicious_rows
-from .site_table import NO_PROBABILITY, SIZES, STEPS, build_site_table, landing_hundredths, whole_percents
+from .site_table import (
+    NO_PROBABILITY, SIZES, STEPS, build_site_table, encode, landing_hundredths, whole_percents,
+)
 from .storage import KEEP_RUNS, PublishedRun, prune_old_runs, read_json, replaced_files, write_json
 from .training import (
     Steps, TrainingError, choose_winners, cross_validate, make_folds, outlier_mask, prepare_validity, seen_evaluation,
@@ -891,22 +893,20 @@ class SurfaceAxis:
 
 
 def read_site_table(directory):
-    """照 site/site.js 的做法把表還原，每列一種答案、每格一組參數。"""
-    raw = np.frombuffer(gzip.decompress((directory / "predictions.bin").read_bytes()), np.uint8)
-    low, high = raw.reshape(3, 2, -1).astype(np.int64).transpose(1, 0, 2)
-    return (low + 256 * high).reshape(3, *SIZES)
+    """照 frontend/site.js 的做法把表還原，每列一種答案、每格一組參數。"""
+    numbers = np.frombuffer((directory / "predictions.bin").read_bytes(), np.uint8).reshape(-1, 3) @ (65536, 256, 1)
+    return np.stack((100 + numbers % 401, 100 + numbers // 401 % 401, numbers // 401 ** 2)).reshape(3, *SIZES)
 
 
-# 兩組參數的小表：X 是 1.00 和 5.00、Y 是 1.50 和 2.60，有效球機率是 100% 和「沒有」。
-GOOD_NUMBERS = bytes([100, 244, 0, 1, 150, 4, 0, 1, 100, 255, 0, 0])
+# 兩組參數的小表：X 是 1.00 和 5.00、Y 是 1.50 和 5.00，有效球機率是 100% 和「沒有」。
+GOOD_NUMBERS = encode(np.array([[100, 500], [150, 500], [100, NO_PROBABILITY]]))
 
 
-def write_small_table(directory, numbers=GOOD_NUMBERS, packed=None, fingerprint=""):
+def write_small_table(directory, numbers=GOOD_NUMBERS, fingerprint=""):
     """寫出一份只有兩組參數的答案表，用來測試更新網站前的檢查。"""
     directory.mkdir(exist_ok=True)
-    packed = gzip.compress(numbers) if packed is None else packed
-    (directory / "predictions.bin").write_bytes(packed)
-    fingerprint = sha256(packed).hexdigest() if fingerprint == "" else fingerprint
+    (directory / "predictions.bin").write_bytes(numbers)
+    fingerprint = sha256(numbers).hexdigest() if fingerprint == "" else fingerprint
     write_json(directory / "predictions.json", {"sizes": [1, 1, 1, 2], "table_sha256": fingerprint})
 
 
@@ -956,6 +956,11 @@ class SiteTableTests(unittest.TestCase):
             site_page.check_table(folder)
             self.assertEqual(len(list(folder.iterdir())), 2)
 
+    def test_the_page_reads_the_table_the_way_it_was_written(self):
+        script = (site_page.FRONTEND / "site.js").read_text(encoding="utf-8")
+        for name in ("ANSWER_BYTES", "AXIS_STEPS", "NO_PROBABILITY"):
+            self.assertIn(f"const {name} = {getattr(site_page, name)};", script)
+
 
 class SitePageTests(unittest.TestCase):
     """公開網站和系統共用畫面，但不能帶到訓練功能，也不能放進多餘的檔案。"""
@@ -973,8 +978,22 @@ class SitePageTests(unittest.TestCase):
             self.assertIn(hidden, system)
             self.assertNotIn(hidden, page)
         self.assertIn("default-src 'none'; script-src 'self'", page)
+        self.assertRegex(page, r'href="data/predictions\.json\?v=[0-9a-f]{12}"')
         self.assertNotRegex(page, r'(?:src|href)="(?:/|https?:)')
         self.assertNotRegex(page, r'<script(?![^>]*src=)|\sstyle=|\son\w+=')
+
+    def test_scripts_never_take_each_others_names(self):
+        """同一頁的程式共用所有名稱：兩個檔案有同名的函式時，後載入的會悄悄蓋掉先載入的。"""
+        for page in ((site_page.FRONTEND / "index.html").read_text(encoding="utf-8"), site_page.public_page()):
+            scripts = re.findall(r'<script src="/?static/([^"?]+)', page)
+            names = Counter(
+                name for script in scripts for name in re.findall(
+                    r"^(?:async )?(?:function|const|let|class) (\w+)",
+                    (site_page.FRONTEND / script).read_text(encoding="utf-8"), re.MULTILINE,
+                )
+            )
+            self.assertIn("requestPrediction", names)
+            self.assertEqual([name for name, count in names.items() if count > 1], [])
 
     def test_only_listed_files_are_uploaded(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -997,13 +1016,12 @@ class SitePageTests(unittest.TestCase):
     def test_a_broken_table_never_goes_online(self):
         """壞掉的答案表要在收集任何檔案之前就停下來。"""
         damage = {
-            "兩個檔案不是同一次算的": lambda data: (data / "predictions.bin").write_bytes(gzip.compress(bytes(12))),
+            "兩個檔案不是同一次算的": lambda data: (data / "predictions.bin").write_bytes(bytes(6)),
             "沒有指紋的舊檔案": lambda data: write_small_table(data, fingerprint=None),
-            "只剩一半": lambda data: write_small_table(data, numbers=GOOD_NUMBERS[:6]),
-            "多出內容": lambda data: write_small_table(data, numbers=GOOD_NUMBERS + b"\0"),
-            "落點在桌外": lambda data: write_small_table(data, numbers=bytes([99]) + GOOD_NUMBERS[1:]),
-            "機率超過 100%": lambda data: write_small_table(data, numbers=GOOD_NUMBERS[:8] + bytes([101]) + GOOD_NUMBERS[9:]),
-            "不是壓縮檔": lambda data: write_small_table(data, packed=b"<html>"),
+            "只剩一半": lambda data: write_small_table(data, GOOD_NUMBERS[:3]),
+            "多出內容": lambda data: write_small_table(data, GOOD_NUMBERS + b"\0"),
+            "不可能的答案": lambda data: write_small_table(data, GOOD_NUMBERS[:3] + site_page.ANSWER_LIMIT.to_bytes(3, "big")),
+            "不是答案表": lambda data: write_small_table(data, b"<!doctype html>"),
             "合併衝突留下的記號": lambda data: (data / "predictions.json").write_text("<<<<<<< HEAD", encoding="utf-8"),
             "檔案不見了": lambda data: (data / "predictions.bin").unlink(),
         }

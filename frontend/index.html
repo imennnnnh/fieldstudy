@@ -3,13 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#151515">
   <title>桌球發球機系統</title>
-  <link rel="stylesheet" href="/static/styles.css?v=177">
-  <script src="/static/common.js?v=7" defer></script>
-  <script src="/static/report.js?v=5" defer></script>
-  <script src="/static/navigation.js?v=21" defer></script>
-  <script src="/static/prediction.js?v=11" defer></script>
-  <script src="/static/app.js?v=73" defer></script>
+  <link rel="stylesheet" href="/static/styles.css?v=180">
+  <script src="/static/common.js?v=9" defer></script>
+  <script src="/static/motion.js?v=3" defer></script>
+  <script src="/static/report.js?v=7" defer></script>
+  <script src="/static/navigation.js?v=23" defer></script>
+  <script src="/static/prediction.js?v=13" defer></script>
+  <script src="/static/app.js?v=74" defer></script>
 </head>
 <body>
   <div id="page-start" aria-hidden="true"></div>
@@ -320,7 +323,7 @@
             </ul>
             <p id="prediction-measured" class="prediction-note" hidden></p>
           </div>
-          <details class="report-details" id="prediction-details" hidden>
+          <details class="report-details" id="prediction-details" inert>
             <summary>查看詳細數字</summary>
             <div class="report-detail-content">
               <dl class="result-box prediction-facts" id="prediction-facts"></dl>
