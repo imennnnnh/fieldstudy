@@ -4,7 +4,6 @@
 表裡只有模型的答案和成績統計，不含原始 Excel 與模型本身。
 """
 
-import gzip
 import json
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
@@ -16,7 +15,7 @@ import numpy as np
 from .evaluation import VALIDITY_BANDS, axis_probabilities, hit_rates
 from .excel_loader import PARAMETERS
 from .models import predict_axis, valid_probability
-from .site_page import NO_PROBABILITY, ROOT, SITE_DATA
+from .site_page import ANSWER_BYTES, AXIS_STEPS, NO_PROBABILITY, ROOT, SITE_DATA
 from .storage import load_latest, replace_file
 
 
@@ -70,9 +69,13 @@ def compute_table(models, progress):
 
 
 def encode(table):
-    """三列都是 0～500 的整數，每個數字佔兩個位元組：先放整列的低位、再放整列的高位，壓縮後比較小。"""
-    parts = [part.astype(np.uint8).tobytes() for row in table for part in (row % 256, row // 256)]
-    return gzip.compress(b"".join(parts), 9, mtime=0)
+    """每組參數的三個答案合成一個數字，就像把時、分、秒換算成總秒數，剛好放進三個位元組。
+
+    每組一樣長，網頁才算得出要的答案在檔案的哪裡，只下載那一小段，不必先下載整份。
+    """
+    x, y, valid = table
+    numbers = (valid * AXIS_STEPS + y - 100) * AXIS_STEPS + x - 100
+    return numbers.astype(">u4").view(np.uint8).reshape(-1, 4)[:, -ANSWER_BYTES:].tobytes()
 
 
 def describe(published, packed):

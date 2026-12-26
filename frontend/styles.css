@@ -33,8 +33,6 @@
   --notice-text: #f4d29c;
   --notice-bg: #352a20;
   --panel-border-width: 2px;
-  --panel-rim: linear-gradient(to bottom, var(--rim-highlight), var(--rim-mid) 0.8rem, var(--line) 2.6rem, var(--surface-quiet));
-  --panel-background: linear-gradient(var(--surface), var(--surface)) padding-box, var(--panel-rim) border-box;
   --panel-shadow: inset 0 -1px 0 var(--control), 0 3px 6px rgb(0 0 0 / 52%), 0 13px 24px -12px rgb(0 0 0 / 88%);
   /* 捲動時工具列透 66%；停在頁首時再疊一層，合起來是 76%。只淡入淡出疊的那層，不必每一幀重畫。 */
   --toolbar-tint: color-mix(in srgb, var(--surface) 66%, transparent);
@@ -83,24 +81,29 @@
   --weight-bold: 700;
   /* 動作曲線：位移與縮放在支援 linear() 的瀏覽器改用下方的彈簧。 */
   --motion-press: 45ms;
-  --motion-exit: 90ms;
   --motion-effects-fast: 150ms;
   --motion-effects-default: 200ms;
   --motion-spatial-fast: 350ms;
-  --motion-ease-exit: cubic-bezier(0.3, 0, 1, 1);
   --motion-ease-effects-fast: cubic-bezier(0.31, 0.94, 0.34, 1);
   --motion-ease-effects: cubic-bezier(0.34, 0.8, 0.34, 1);
   --motion-ease-spatial: cubic-bezier(0.27, 1.06, 0.18, 1);
   --motion-color: var(--motion-effects-fast) var(--motion-ease-effects-fast);
   --press-release: var(--motion-effects-default) var(--motion-ease-effects);
   --motion-spatial: var(--motion-spatial-fast) var(--motion-ease-spatial);
-  --motion-expand: 520ms;
   --bottom-fade-height: clamp(2.25rem, 6vh, 3.5rem);
   background: var(--page);
   color: var(--text);
   scrollbar-gutter: stable;
   scroll-padding-top: 6.5rem;
   scroll-padding-bottom: var(--bottom-fade-height);
+}
+
+/* 面板的亮邊由上往下變暗，到 --rim-end 為止。平常是整個框的高度；展開一段之後 motion.js 會記住收起來時的高度，
+   框變長，兩側的亮邊也不會跟著變。 */
+:root, .panel {
+  --rim-end: 100%;
+  --panel-rim: linear-gradient(to bottom, var(--rim-highlight), var(--rim-mid) 0.8rem, var(--line) 2.6rem, var(--surface-quiet) var(--rim-end));
+  --panel-background: linear-gradient(var(--surface), var(--surface)) padding-box, var(--panel-rim) border-box;
 }
 
 /* 蘋果式彈簧（response 0.32 秒、damping 0.9）取樣成曲線：起步柔、收尾緩，幾乎不回彈。 */
@@ -116,7 +119,8 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; }
+/* 手機點下去時不要蓋上瀏覽器的藍色方塊，按下的樣子各自寫在 :active。 */
+body { margin: 0; -webkit-tap-highlight-color: transparent; }
 p, h2, h3 { margin: 0; }
 p:empty { display: none; }
 
@@ -126,6 +130,8 @@ p:empty { display: none; }
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
+/* 換頁後焦點放到新頁的標題，讓報讀軟體從那裡念起；標題不能按，不必畫框。 */
+[tabindex="-1"]:focus-visible { outline: none; }
 
 /* ---- 整體骨架與頁首 ---- */
 
@@ -282,7 +288,9 @@ body::after {
   line-height: 1.4;
   text-align: center;
   text-wrap: balance;
+  transition: opacity var(--press-release);
 }
+.brand:active { opacity: 0.7; transition-duration: var(--motion-press); }
 
 main {
   /* 裡面的 cqi 都以頁面的寬度為準。 */
@@ -301,6 +309,8 @@ main {
     position: absolute;
     inset: 0 0 auto;
   }
+  /* Not its turn yet, see prepareHiddenPage() in navigation.js. */
+  .workspace[hidden] .is-in-line { content-visibility: hidden; }
 }
 
 /* The box of the page that isn't open lies over the other one and must not catch its clicks. Set for good on
@@ -312,7 +322,7 @@ main {
 /* While the pages turn along with the navigation lens, both are there: one in its usual place, the other
    beside it at the top that navigation.js gives it. Neither gets a z-index, so the later page covers the earlier
    one whichever of them that is. */
-main.is-turning > .workspace { will-change: transform, opacity; }
+main.is-turning > .workspace { will-change: translate, transform, opacity; }
 .workspace.is-beside { position: absolute; inset-inline: 0; }
 @media (min-width: 46rem) {
   /* Here one page lies below the other. The upper one goes on behind the lower one, which therefore brings its
@@ -479,6 +489,11 @@ main.is-turning > .workspace { will-change: transform, opacity; }
 .site-navigation.is-lensing :is(.nav-well, .nav-lens, .nav-cutout, .nav-glass) { will-change: transform, opacity; }
 .site-navigation.is-lensing :is(.nav-lens-row, .nav-lens-glare) { will-change: transform; }
 
+/* 排練第一次換頁（見 navigation.js 的 rehearsePageTurn）：真的字和選取框照舊，玻璃框淡到看不出來，但瀏覽器照樣會畫。 */
+.site-navigation.is-rehearsing a { opacity: 1; }
+.site-navigation.is-rehearsing .nav-well { will-change: auto; }
+.site-navigation.is-rehearsing :is(.nav-lens, .nav-cutout, .nav-glass) { opacity: 0.01 !important; }
+
 /* Light gathered under the pointer: twice the lens's size, so it covers the lens wherever the pointer is. */
 .nav-lens-glare {
   position: absolute;
@@ -587,12 +602,18 @@ main.is-turning > .workspace { will-change: transform, opacity; }
 
 /* isolation 讓頁首、導覽列在動的時候，瀏覽器直接沿用這一區畫好的內容，不必重走一遍。 */
 .workspace {
+  position: relative;
   isolation: isolate;
   transform-origin: 50% 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: var(--gap);
+}
+/* 每一頁固定自成一層：換頁、展開時只移動畫好的畫面，不必重畫；字動不動都是同一種畫法，停下來時才不會忽然變粗。
+   iPhone 和 iPad 例外：整頁很長，固定留一層太吃記憶體，換頁時才用（main.is-turning）。 */
+@supports not (-webkit-touch-callout: none) {
+  .workspace { will-change: translate, transform, opacity; }
 }
 
 .panel {
@@ -666,9 +687,9 @@ input, button { font: inherit; }
 /* 只有選「有效球」才用得到座標欄。和上一欄的間距算在它自己裡面，收起來時才會一起收掉。 */
 #measured-coordinates { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 #measured-coordinates > .field { margin-block-start: var(--content-gap); }
-#measured-coordinates:disabled { display: none; }
-/* 選一個答案：按了在原地往下展開，動畫和報表的「查看完整…」同一套；
-   選項超出畫面時，畫面跟著往下捲，收起來再捲回去（prediction.js）。
+#measured-coordinates:disabled:not(.is-closing) { display: none; }
+/* 選一個答案：按了在原地往下展開，動畫和報表的「查看完整…」同一套（motion.js）；
+   選項超出畫面時，畫面跟著往下捲，收起來再捲回去。
    不用瀏覽器內建的下拉選單：頁面裡只要有一個，滑動換頁時每一格就得重新排版整頁。 */
 .choice { --choice-inset: var(--frame-inset); --check-inset: var(--frame-inset); }
 
@@ -686,9 +707,10 @@ input, button { font: inherit; }
   -webkit-user-select: none;
   user-select: none;
   touch-action: manipulation;
+  transition: background-color var(--press-release);
 }
 .choice > summary::-webkit-details-marker { display: none; }
-.choice[open] > summary { background-color: var(--surface-card); }
+.choice[open]:not(.is-closing) > summary { background-color: var(--surface-card); }
 
 .choice > summary::after {
   content: "";
@@ -697,8 +719,9 @@ input, button { font: inherit; }
   border-inline-end: 1.5px solid var(--muted);
   border-block-end: 1.5px solid var(--muted);
   transform: translateY(-2px) rotate(45deg);
+  transition: transform var(--motion-spatial);
 }
-.choice[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+.choice[open]:not(.is-closing) > summary::after { transform: translateY(2px) rotate(225deg); }
 
 /* 三個選項排成一列、各有自己的框，和下面的座標欄同一種；展開時頁面只多一列的高度。 */
 .choice-list {
@@ -922,7 +945,19 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   --chart-track: var(--control);
   padding: var(--card-padding);
 }
+/* 答案會變高變矮，畫面怎麼捲由 motion.js 決定；不要讓瀏覽器自己補捲，整頁才不會忽然跳一下。 */
+#prediction-view { overflow-anchor: none; }
 #prediction-status { font-weight: inherit; }
+/* 還沒有結果時，提示放在框的正中間。上下排的時候，一開始的框只有一行字高，提示就接在標題下面；
+   放過答案的框會留住原本的高度（prediction.js 的 holdHeights），才放中間。 */
+#prediction-result:not([data-state="ready"]) { grid-template-rows: auto minmax(0, 1fr); }
+#prediction-result:not([data-state="ready"]) .prediction-answer { place-content: center; text-align: center; }
+@media (width < 77rem) {
+  #prediction-result:not([data-state="ready"], [style*="min-block-size"]) .prediction-answer { place-content: start; text-align: start; }
+}
+/* 沒有答案時，「查看詳細數字」留在原地、變淡：答案出來時下面的東西才不會突然被推開。 */
+#prediction-details { transition: opacity var(--press-release); }
+#prediction-details[inert] { opacity: 0.4; }
 #prediction-result[data-state="ready"] #prediction-status {
   color: var(--text);
   font-size: var(--text-hero);
@@ -1035,6 +1070,8 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 }
 
 .prediction-heatmap-cell {
+  /* 大小由球桌決定：換數字、換亮度只要重畫這一格。 */
+  contain: strict;
   display: grid;
   place-items: center;
   min-inline-size: 0;
@@ -1179,54 +1216,40 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 
 .report-details > summary::marker { color: var(--muted); }
 
+.report-details > summary { list-style: none; transition: background-color var(--motion-color); }
+.report-details > summary:active { background-color: var(--surface-quiet); transition-duration: var(--motion-press); }
+
 @media (hover: hover) {
   .report-details > summary:hover { background-color: var(--surface-card); }
 }
 
-/* 展開與收合：高度用彈簧拉開，內容跟著淡入，三角形轉過去；中途再點一次會從當下的位置折返。
-   實測座標欄也用同一套，全站只有這一種開合。不支援的瀏覽器維持直接開合。
-   三角形照瀏覽器原本的大小和位置畫，只是改成可以旋轉。 */
-@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-  @supports selector(::details-content) and (interpolate-size: allow-keywords) {
-    .report-details, .choice, #measured-coordinates { interpolate-size: allow-keywords; }
+.report-details > summary::-webkit-details-marker { display: none; }
 
-    :is(.report-details, .choice)::details-content { display: flow-root; }
-    #measured-coordinates:disabled { display: grid; content-visibility: hidden; }
-
-    .report-details::details-content, .choice::details-content, #measured-coordinates {
-      block-size: 0;
-      overflow: clip;
-      overflow-clip-margin: 5px;
-      opacity: 0;
-      transition: block-size var(--motion-expand) var(--motion-ease-spatial),
-        opacity var(--motion-expand) var(--motion-ease-effects), content-visibility var(--motion-expand) allow-discrete;
-    }
-
-    .report-details[open]::details-content, .choice[open]::details-content, #measured-coordinates:enabled {
-      block-size: auto;
-      opacity: 1;
-    }
-
-    .choice > summary { transition: background-color var(--press-release); }
-    .choice > summary::after { transition: transform var(--motion-spatial); }
-
-    .report-details > summary { list-style: none; transition: background-color var(--motion-color); }
-    .report-details > summary::-webkit-details-marker { display: none; }
-
-    .report-details > summary::before {
-      content: "";
-      display: inline-block;
-      inline-size: 15px;
-      block-size: 9.6px;
-      background: var(--muted);
-      clip-path: polygon(0 0, 8px 50%, 0 100%);
-      transform-origin: 4.3px 5.3px;
-      transition: transform var(--motion-spatial);
-    }
-
-    .report-details[open] > summary::before { transform: rotate(90deg); }
-  }
+/* 三角形照瀏覽器原本的大小和位置畫，只是改成可以旋轉。 */
+.report-details > summary::before {
+  content: "";
+  display: inline-block;
+  inline-size: 15px;
+  block-size: 9.6px;
+  background: var(--muted);
+  clip-path: polygon(0 0, 8px 50%, 0 100%);
+  transform-origin: 4.3px 5.3px;
+  transition: transform var(--motion-spatial);
 }
+
+.report-details[open]:not(.is-closing) > summary::before { transform: rotate(90deg); }
+
+/* 展開與收合（motion.js）：版面一次排成打開的樣子，外框的下緣和下面的東西再一起滑過去，全站只有這一種開合。
+   收合途中（is-closing）內容還在，箭頭和底色先變成收起來的樣子。
+   蓋子遮住還沒露出來的內容：外層固定不動、負責裁切，裡層是外框的下緣，再往下是框外的底色。 */
+.workspace.is-folding { overflow-anchor: none; }
+.fold-cover, .fold-cover > div, .fold-cover > div > div { position: absolute; overflow: hidden; }
+/* 外層比看得到的蓋子大，別擋住底下的東西；裡層擋住還沒露出來的內容。 */
+.fold-cover { pointer-events: none; }
+.fold-cover > div { pointer-events: auto; }
+.fold-cover > div { inset-inline: 0; background: var(--surface); }
+.workspace > .fold-cover > div { background: var(--page); }
+.fold-cover > div > div { margin: 0; }
 
 .report-detail-content {
   gap: var(--content-gap);
@@ -1697,10 +1720,11 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   .table-wrap, .report-details > summary,
   .field > input, .choice > summary, .choice-list > label, .result-box, .report-empty
 ) {
+  --rim-end: 100%;
   --inner-rim-image: linear-gradient(
     to bottom,
     color-mix(in srgb, var(--inner-rim-tint, var(--control-line)), white 17%),
-    color-mix(in srgb, var(--inner-rim-tint, var(--control-line)), black 5%)
+    color-mix(in srgb, var(--inner-rim-tint, var(--control-line)), black 5%) var(--rim-end)
   );
   border: var(--frame-width) solid var(--inner-rim-tint, var(--control-line));
 
@@ -1816,18 +1840,13 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
     --panel-width: min(33rem, 100cqi - var(--gap) - 21.5rem);
     grid-template-rows: auto minmax(0, 1fr);
   }
+  /* 先留好答案要用的高度：按下預測前後，左右兩塊都不會變高。 */
+  #prediction-result { min-block-size: 16.25rem; }
   #prediction-result[data-state="ready"] { align-content: space-between; }
   .prediction-heatmap { align-content: space-evenly; }
 
-  /* 還沒有結果時，提示放在框的正中間。 */
-  #prediction-result:not([data-state="ready"]) { grid-template-rows: auto minmax(0, 1fr); }
-  #prediction-result:not([data-state="ready"]) .prediction-answer { place-content: center; text-align: center; }
-
-  /* 展開詳細數字時只有左邊變長，球桌維持原本的高度；收合時等左邊縮完再恢復等高。 */
-  #prediction-heatmap.is-beside-details { align-self: start; transition: none; }
-  @media (prefers-reduced-motion: no-preference) {
-    #prediction-heatmap { transition: align-self calc(var(--motion-expand) + 50ms) step-end allow-discrete; }
-  }
+  /* 展開詳細數字時只有左邊變長，球桌維持原本的高度。 */
+  #prediction-heatmap.is-beside-details { align-self: start; }
 }
 
 @media (max-width: 38rem) {
@@ -1855,11 +1874,13 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
     --header-offset: calc(0.75rem + var(--mobile-safe-top));
     --compact-header-width: 16.5rem;
     --header-status-fade: var(--motion-color);
+    /* 燈號和小圓點輪流出現：前一個先退，後一個晚一點才進來。 */
+    --header-swap: 90ms;
     min-block-size: 5.75rem;
     margin-block-start: var(--header-offset);
     pointer-events: none;
     /* The header keeps a fixed height, so changing its size never needs to relayout the page below.
-       app.js moves its parts from their old places to the new ones. */
+       navigation.js moves its parts from their old places to the new ones. */
     contain: layout;
   }
 
@@ -1903,13 +1924,13 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 
   /* Half the width the dot adds, so the title and the dot are centred together. */
   .site-header.is-compact .brand { transform: translateX(-0.45rem); }
-  .site-header.is-compact .brand::after { opacity: 1; transition-delay: var(--motion-exit); }
+  .site-header.is-compact .brand::after { opacity: 1; transition-delay: var(--header-swap); }
 
   .model-state {
     align-self: start;
     justify-self: center;
     grid-row: 2;
-    transition: opacity var(--header-status-fade) var(--motion-exit);
+    transition: opacity var(--header-status-fade) var(--header-swap);
   }
 
   .site-header.is-compact .model-state { opacity: 0; transition-delay: 0ms; pointer-events: none; }
@@ -1983,7 +2004,7 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 
 /* ---- 跟不上的手機 ---- */
 
-/* 由 common.js 判斷。毛玻璃的模糊佔了一格畫面一半以上的繪圖時間，所以改成不透明的底色；
+/* 由 motion.js 判斷。毛玻璃的模糊佔了一格畫面一半以上的繪圖時間，所以改成不透明的底色；
    上下緣原本模糊淡出的地方，改成直接淡到頁面的底色。其他外觀都不變。 */
 @supports (backdrop-filter: blur(8px)) and (mask-composite: exclude) {
   :root.is-lite {
@@ -2002,6 +2023,7 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 /* ---- 依系統的輔助設定調整 ---- */
 
 @media (prefers-reduced-motion: reduce) {
+  .report-details > summary, .report-details > summary::before, .choice > summary, .choice > summary::after,
   .site-header::before, .header-plate::before, .brand::after, .model-state, .bottom-navigation.has-lens::before, main::before, body::after,
   .file-picker, .site-navigation a, .site-navigation::before { transition: none; }
   .file-picker:active:not(:has(input:disabled)) { scale: none; }
@@ -2038,6 +2060,7 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   }
   .axis-chart-track { outline: 1px solid CanvasText; outline-offset: -1px; }
   .axis-chart-bar { background: Highlight; forced-color-adjust: none; }
+  .report-details > summary::before { background: CanvasText; forced-color-adjust: none; }
   .site-navigation::before { background: transparent; border-color: Highlight; }
   .site-navigation a[aria-current="page"] { color: LinkText; }
   .nav-lens, .nav-cutout, .nav-glass { display: none; }

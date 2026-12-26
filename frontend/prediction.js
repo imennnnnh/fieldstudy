@@ -24,18 +24,14 @@ const DEPTH_NAMES = ["靠網", "偏靠網", "中段", "偏底線", "底線"];
 const SIDE_NAMES = ["最左", "偏左", "中間", "偏右", "最右"];
 
 let predictionReady = false;
-let predicting = false;
 let lastPrediction = null;
+// 改了參數或又按一次就加一：還沒回來的舊答案就不算數。
 let predictionRevision = 0;
-
-function updatePredictButton() {
-  byId("predict-button").disabled = predicting || !predictionReady;
-}
 
 function enablePrediction() {
   if (!predictionReady) showStatus("prediction-status", "等待輸入參數");
   predictionReady = true;
-  updatePredictButton();
+  byId("predict-button").disabled = false;
 }
 
 // 小數落點四捨五入後所屬的格子，和報表「猜中同一格」的算法相同。
@@ -75,59 +71,55 @@ function renderComparison() {
   comparison.classList.toggle("is-compared", compared);
 }
 
-function updateMeasuredFields() {
+// animated：使用者自己選的才用滑的；剛打開網頁時直接擺好。
+function updateMeasuredFields(animated = false) {
   const choice = measuredChoice();
   setText(byId("measured-value"), choice.parentElement.textContent);
-  // 座標欄停用時就收起來，展開與收合的動畫寫在 styles.css。
-  measuredCoordinates.disabled = choice.value !== "valid";
+  // 座標欄停用時就收起來。
+  const wanted = choice.value === "valid";
+  if (measuredCoordinates.disabled === wanted) {
+    measuredCoordinates.disabled = !wanted;
+    if (animated) fold(measuredCoordinates, wanted, { aim: aimMeasured });
+  }
   renderComparison();
 }
 
-// 展開時自動往下捲、收起時捲回去，做法和報表共用（common.js）；這裡只決定要露出哪一段。
+// 展開與收合和報表共用（motion.js）；這裡只決定滑完後要露出哪一段。
 const measuredField = measuredStatus.parentElement;
 const measuredSummary = measuredStatus.querySelector("summary");
 const measuredChoices = measuredStatus.querySelector(".choice-list");
 const comparisonBox = byId("comparison").parentElement;
 
-function followMeasured() {
-  const height = () => measuredStatus.getBoundingClientRect().height + measuredCoordinates.getBoundingClientRect().height;
-  const { open } = measuredStatus;
-  const summary = measuredSummary.getBoundingClientRect();
-  const choicesEnd = measuredChoices.getBoundingClientRect().bottom;
-  const to = summary.height + (open ? choicesEnd - summary.bottom : 0) +
-    (measuredCoordinates.disabled ? 0 : measuredCoordinates.scrollHeight);
+function aimMeasured(seen) {
+  const choosing = folds.get(measuredStatus)?.opening ?? measuredStatus.open;
+  const rest = choosing ? seen : scrollToRestore(measuredStatus, seen);
+  if (!choosing && measuredCoordinates.disabled) return rest;
   // 選項打開時露出選項就好；填座標時連底下的比對結果一起露出來。欄位名稱不能捲出上緣。
-  const end = open ? choicesEnd : comparisonBox.getBoundingClientRect().bottom + to - height();
-  const reveal = scrollToShow(measuredField.getBoundingClientRect().top, end);
-  const rest = open ? window.scrollY : scrollToRestore(measuredStatus);
-  const target = open || !measuredCoordinates.disabled ? Math.max(rest, reveal) : rest;
-  followExpansion(measuredStatus, { height, to, target });
+  const { bottom } = settledBox(choosing ? measuredChoices : comparisonBox);
+  return Math.max(rest, scrollToShow(settledBox(measuredField).top, bottom));
 }
+foldAims.set(measuredStatus, (details, seen) => aimMeasured(seen));
 
-measuredStatus.addEventListener("change", () => {
-  updateMeasuredFields();
-  followMeasured();
-});
+measuredStatus.addEventListener("change", () => updateMeasuredFields(true));
 
 // 用滑鼠或手指選好就收起來；用方向鍵挑的時候先開著，按 Enter、空白鍵或 Esc 才收。
 measuredStatus.addEventListener("click", (event) => {
   if (!event.detail) return;
-  if (event.target.closest("label")) measuredStatus.open = false;
+  if (event.target.closest("label")) setDetailsOpen(measuredStatus, false);
 });
 measuredStatus.addEventListener("keydown", (event) => {
   const choosing = event.target instanceof HTMLInputElement && ["Enter", " "].includes(event.key);
   if (!measuredStatus.open || !(choosing || event.key === "Escape")) return;
   event.preventDefault();
-  measuredStatus.open = false;
+  setDetailsOpen(measuredStatus, false);
 });
 measuredStatus.addEventListener("toggle", () => {
-  followMeasured();
   // 收起來後，選項已經看不見，鍵盤的位置回到框上。
   if (!measuredStatus.open && measuredStatus.contains(document.activeElement)) measuredSummary.focus({ preventScroll: true });
 });
 measuredCoordinates.addEventListener("input", renderComparison);
 // 按「上一頁」回來時，瀏覽器會自己還原選項，畫面要跟著更新。
-window.addEventListener("pageshow", updateMeasuredFields);
+window.addEventListener("pageshow", () => updateMeasuredFields());
 
 // ---- 熱圖與結果 ----
 
@@ -140,7 +132,7 @@ function buildPredictionHeatmap() {
   for (let x = 1; x <= 5; x++) {
     for (let y = 1; y <= 5; y++) heatmapCells.push({ x, y, cell: make("span", "prediction-heatmap-cell") });
   }
-  byId("prediction-court").prepend(...heatmapCells.map(({ cell }) => cell));
+  court.prepend(...heatmapCells.map(({ cell }) => cell));
 }
 
 function renderPredictionHeatmap(prediction) {
@@ -148,7 +140,7 @@ function renderPredictionHeatmap(prediction) {
   const target = prediction && predictedCell(prediction);
   const chances = prediction?.cell_probabilities;
   const highest = chances ? Math.max(...chances.flat()) : 1;
-  byId("prediction-court").classList.toggle("is-lit", Boolean(prediction));
+  court.classList.toggle("is-lit", Boolean(prediction));
   for (const axis of ["x", "y"]) {
     heatmapAxes[axis].forEach((label, index) => label.classList.toggle("is-active", target?.[axis] === index + 1));
   }
@@ -168,6 +160,32 @@ function renderPredictionHeatmap(prediction) {
     predictionMarker.style.left = (prediction.y - 0.5) / 5 * 100 + "%";
     predictionMarker.style.top = (prediction.x - 0.5) / 5 * 100 + "%";
   }
+}
+
+// 手機上落點圖常在畫面下面：等捲到看得見，格子才亮、球才落下，才不會錯過。
+const court = byId("prediction-court");
+const courtSeen = 0.4;
+let waitingLanding = null;
+
+function land() {
+  if (!waitingLanding) return;
+  renderPredictionHeatmap(waitingLanding);
+  waitingLanding = null;
+  courtWatcher.disconnect();
+  dropBall();
+}
+const courtWatcher = new IntersectionObserver((entries) => {
+  if (entries.at(-1).intersectionRatio >= courtSeen) land();
+}, { threshold: courtSeen });
+
+// scroll 是畫面等一下會捲到哪裡。看得到的話也等下一格才落：按下去的那一格少做一點事，慢的裝置才不會頓。
+function showLanding(prediction, scroll) {
+  waitingLanding = prediction;
+  courtWatcher.disconnect();
+  const { top, bottom } = settledBox(court);
+  const seen = Math.min(bottom, scroll + window.innerHeight) - Math.max(top, scroll);
+  if (seen >= (bottom - top) * courtSeen) requestAnimationFrame(land);
+  else whenSettled(() => courtWatcher.observe(court));
 }
 
 // 球從球網那側落下、彈兩下停住；碰到桌面時擴散一圈，格子同時亮起來（延遲寫在 CSS）。
@@ -246,38 +264,42 @@ function renderPredictionMeasured(cells = []) {
   line.hidden = !total;
 }
 
-// 展開詳細數字前先固定兩個框現在的高度：只有左邊往下長，剛按的那一列和球桌都不會移動。
+// 兩個框先固定在現在的高度，旁邊或裡面的東西變多變少時才不會跟著縮放。
 const predictionDetails = byId("prediction-details");
-const balancedBoxes = [predictionResult, document.querySelector(".prediction-heatmap")];
+const heatmapPanel = byId("prediction-heatmap");
+const heatmapFrame = heatmapPanel.querySelector(".prediction-heatmap");
 
-function releaseBoxHeights() {
-  for (const box of balancedBoxes) box.style.minBlockSize = "";
+function holdHeights(...boxes) {
+  const heights = boxes.map((box) => boxOf(box).height);
+  boxes.forEach((box, index) => { box.style.minBlockSize = heights[index] + "px"; });
 }
+onWidthChange(() => {
+  for (const box of [predictionResult, heatmapFrame]) box.style.minBlockSize = "";
+});
 
 // 球桌旁邊的詳細數字是不是展開的。由這裡標記，不在 CSS 用 :has() 判斷：那樣頁面上每次有小變動，
 // 瀏覽器都要重算整張落點圖的樣式。
-function markDetailsBeside(open) {
-  byId("prediction-heatmap").classList.toggle("is-beside-details", open && !predictionDetails.hidden);
+function markDetails() {
+  heatmapPanel.classList.toggle("is-beside-details", predictionDetails.open);
+  // 沒有答案時這一列變淡、不能按；已經打開的還是可以收。
+  predictionDetails.inert = !lastPrediction && !predictionDetails.open;
 }
 
-// 按下的時候還沒開合，所以要的是相反的狀態；其他方式開合的（例如在網頁中搜尋文字）由 toggle 補上。
+// 展開詳細數字時只有左邊往下長，剛按的那一列和球桌都不會移動。收起來時等滑完才標記；
+// 其他方式開合的（例如在網頁中搜尋文字）也由 toggle 補上。
 predictionDetails.querySelector("summary").addEventListener("click", () => {
-  const opening = !predictionDetails.open;
-  if (opening) {
-    const heights = balancedBoxes.map((box) => box.offsetHeight);
-    balancedBoxes.forEach((box, index) => { box.style.minBlockSize = heights[index] + "px"; });
-  }
-  markDetailsBeside(opening);
+  if (predictionDetails.open) return;
+  holdHeights(predictionResult, heatmapFrame);
+  heatmapPanel.classList.add("is-beside-details");
 });
-predictionDetails.addEventListener("toggle", () => markDetailsBeside(predictionDetails.open));
-window.addEventListener("resize", releaseBoxHeights);
+predictionDetails.addEventListener("toggle", markDetails);
 
 // 收在「查看詳細數字」裡；可信度取同類預測（測過／沒測過）在訓練資料上的命中率。
 function renderPredictionDetails(result) {
-  predictionDetails.hidden = !result;
-  markDetailsBeside(predictionDetails.open);
-  releaseBoxHeights();
-  if (!result) return;
+  if (!result) {
+    for (const value of predictionDetails.querySelectorAll("dd")) setText(value, "—");
+    return;
+  }
   const facts = [["精確落點", formatLanding(result.x.toFixed(2), result.y.toFixed(2))]];
   const chances = result.cell_probabilities;
   if (chances) {
@@ -304,33 +326,79 @@ function renderPredictionDetails(result) {
     : "「過去」是模型猜沒測過的參數時的成績");
 }
 
-function renderPrediction(result) {
+// 換上新答案。框的高度真的變了，才用滑的換過去；答案在畫面外時，只捲到剛好看得見。
+function showPrediction(result) {
+  const again = Boolean(lastPrediction);
+  const beside = boxOf(heatmapPanel).top === boxOf(predictionResult.parentElement).top;
+  const before = boxOf(predictionResult).height;
+  const figure = [...heatmapFrame.children];
+  const tops = figure.map((part) => boxOf(part).top);
+  lastPrediction = result;
+  predictionResult.dataset.state = "ready";
+  renderPredictionAnswer(result);
   renderPredictionMeters(result);
-  renderPredictionMeasured(result?.measured);
+  renderPredictionMeasured(result.measured);
   renderPredictionDetails(result);
-  renderPredictionHeatmap(result);
   renderComparison();
-  if (!result) return;
-  // 動畫一開始，瀏覽器就得先把版面排好；所以內容全部改完才開始，只排一次。
-  dropBall();
+  markDetails();
+  // 球桌在旁邊時只會變高、不變矮，球桌才不會跟著縮放；上下排時照內容的高度。
+  predictionResult.style.minBlockSize = beside ? before + "px" : "";
+  const change = boxOf(predictionResult).height - before;
+  const aim = (seen) => {
+    const { top, bottom } = settledBox(predictionResult);
+    return Math.max(seen, scrollToShow(top, bottom));
+  };
+  showLanding(result, aim(window.scrollY));
+  if (Math.abs(change) < 1) {
+    glide(predictionResult, aim);
+  } else {
+    // 變矮時先留著原本的高度，滑完才放掉。
+    if (change < 0) predictionResult.style.minBlockSize = before + "px";
+    const stretched = beside && !predictionDetails.open;
+    fold(predictionResult, change > 0, {
+      aim, space: toPixel(Math.abs(change)), close: () => { predictionResult.style.minBlockSize = ""; },
+      beside: stretched ? [heatmapPanel, heatmapFrame] : [],
+    });
+    // 旁邊的框變高，球桌要重新置中：也用滑的。
+    if (stretched) figure.forEach((part, index) => slideFrom(part, tops[index] - boxOf(part).top));
+  }
+  // 原本就有答案的只閃淡一下，不會整個消失再出現。
+  for (const part of predictionResult.querySelectorAll(":scope > :not(.result-label, [hidden])")) {
+    reveal(part, { distance: 0, from: again ? 0.3 : 0 });
+  }
   growMeters();
 }
 
-function clearPrediction() {
-  lastPrediction = null;
-  setText(byId("prediction-place"), "");
-  renderPrediction(null);
+// 沒有答案可看的時候：框保持原本的高度，只換成一句話，底下的東西不會跟著跳。
+function showPredictionMessage(state, message) {
+  if (lastPrediction) {
+    holdHeights(predictionResult);
+    lastPrediction = null;
+    waitingLanding = null;
+    setText(byId("prediction-place"), "");
+    renderPredictionMeters(null);
+    renderPredictionMeasured();
+    renderPredictionDetails(null);
+    renderPredictionHeatmap(null);
+    renderComparison();
+    markDetails();
+  }
+  if (state) predictionResult.dataset.state = state;
+  else delete predictionResult.dataset.state;
+  showStatus("prediction-status", message, state === "error");
 }
 
 // ---- 輸入與送出 ----
 
 predictionForm.addEventListener("input", () => {
   predictionRevision++;
-  if (!predictionResult.dataset.state) return;
-  delete predictionResult.dataset.state;
-  clearPrediction();
-  showStatus("prediction-status", "請按「預測落點」更新結果。");
+  if (predictionResult.dataset.state) showPredictionMessage(null, "請按「預測落點」更新結果。");
 });
+
+// 滑鼠停在正在填的那一格上滾滾輪，瀏覽器會改掉數字：先離開那一格，就只會捲動畫面。
+document.addEventListener("wheel", ({ target }) => {
+  if (target === document.activeElement && target.type === "number") target.blur();
+}, { passive: true, capture: true });
 
 // 改了數字就清掉先前的範圍錯誤提示
 predictionForm.addEventListener("input", (event) => {
@@ -370,28 +438,20 @@ predictionForm.addEventListener("keydown", (event) => {
 
 predictionForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (!predictionReady || predicting) return;
-  const payload = Object.fromEntries(new FormData(predictionForm));
-  const revision = predictionRevision;
-  predicting = true;
-  clearPrediction();
-  updatePredictButton();
-  predictionResult.dataset.state = "pending";
-  showStatus("prediction-status", "正在預測…");
+  if (!predictionReady) return;
+  // 手機的鍵盤先收起來，才看得到結果。
+  if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
+  const revision = ++predictionRevision;
+  const isLatest = () => revision === predictionRevision;
+  // 通常一瞬間就有答案，超過 0.15 秒才說「正在預測」，畫面才不會閃一下。
+  const waiting = setTimeout(() => { if (isLatest()) showPredictionMessage("pending", "正在預測…"); }, 150);
   try {
-    const result = await requestPrediction(payload);
-    if (revision !== predictionRevision) return;
-    lastPrediction = result;
-    predictionResult.dataset.state = "ready";
-    renderPredictionAnswer(result);
-    renderPrediction(result);
+    const result = await requestPrediction(Object.fromEntries(new FormData(predictionForm)));
+    if (isLatest()) showPrediction(result);
   } catch (error) {
-    if (revision !== predictionRevision) return;
-    predictionResult.dataset.state = "error";
-    showStatus("prediction-status", error.message, true);
+    if (isLatest()) showPredictionMessage("error", error.message);
   } finally {
-    predicting = false;
-    updatePredictButton();
+    clearTimeout(waiting);
   }
 });
 

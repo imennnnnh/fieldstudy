@@ -141,7 +141,7 @@ const verdicts = {
   worse: "新模型比較差，沒有換上",
 };
 
-function renderComparison(comparison) {
+function renderModelComparison(comparison) {
   byId("review-comparison").hidden = !comparison;
   if (!comparison) return;
   const { verdict, before, after } = comparison;
@@ -149,7 +149,7 @@ function renderComparison(comparison) {
   const balls = verdict !== "same" && Math.round(100 * after) === Math.round(100 * before) ? 1000 : 100;
   setText(byId("review-verdict"), verdicts[verdict]);
   // 用不換行的空格（\u00A0），手機上才會從逗號後面換行，不會把數字和前後的字拆開。
-  setText(byId("review-hits"), `${number.format(balls)} 顆沒學過的球，` +
+  setText(byId("review-hits"), `${formatNumber(balls)} 顆沒學過的球，` +
     `猜中 ${Math.round(balls * after)} 顆（上一版 ${Math.round(balls * before)} 顆）`.replaceAll(" ", "\u00A0"));
   byId("review-advice").hidden = verdict !== "worse";
 }
@@ -169,7 +169,7 @@ function expectedResult({ reason, predicted }) {
 // 被挑出來不一定是記錯，也可能是當時機台不穩或模型猜錯，所以只說「差很多」。
 function renderSuspects({ new_only: newOnly, rows }) {
   setText(byId("suspect-count"), (newOnly ? "這次上傳的資料，" : "") +
-    (rows.length ? `有\u00A0${number.format(rows.length)}\u00A0列` : "沒有一列") + "和模型猜的差很多");
+    (rows.length ? `有\u00A0${formatNumber(rows.length)}\u00A0列` : "沒有一列") + "和模型猜的差很多");
   for (const id of ["review-fix", "suspect-advice", "suspect-details"]) byId(id).hidden = !rows.length;
 
   const sheets = new Map();
@@ -199,7 +199,7 @@ function renderReview(job) {
   if (!review) return;
   setText(byId("replaced-files"), job.status === "rejected" ? "" : review.replaced.map(({ old, new: current }) =>
     old === current ? `「${old}」已換成這次上傳的版本` : `「${old}」已換成「${current}」`).join("，"));
-  renderComparison(review.comparison);
+  renderModelComparison(review.comparison);
   renderSuspects(review.suspects);
   reveal(panel);
 }

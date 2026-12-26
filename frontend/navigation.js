@@ -9,7 +9,6 @@ const navigation = byId("site-navigation");
 const bottomNavigation = byId("bottom-navigation");
 const wideLayout = window.matchMedia("(min-width: 46rem)");
 let activeView = null;
-let viewExit = null;
 // While the pages move along with the navigation lens: that lens, where the pages start in main, how far
 // they slide, how fast they fade, and the page about to open once the lens is on its way. Otherwise null.
 let pageTurn = null;
@@ -38,16 +37,14 @@ function markCurrentLinks(view) {
 }
 
 function showView(view, moveFocus = false) {
-  const changed = activeView !== view;
-  const turning = Boolean(pageTurn);
   activeView = view;
-  for (const item of views) item.page.hidden = item !== view && !turning;
+  // Once a page has been open, all of it is laid out.
+  for (const block of view.page.querySelectorAll(".is-in-line")) block.classList.remove("is-in-line");
+  for (const item of views) item.page.hidden = item !== view && !pageTurn;
   markCurrentLinks(view);
-  if (moveFocus) {
-    window.scrollTo(0, 0);
-    view.heading.focus({ preventScroll: true });
-    if (changed && !turning) reveal(view.page, { distance: 0, scale: 0.98 });
-  }
+  if (!moveFocus) return;
+  window.scrollTo(0, 0);
+  view.heading.focus({ preventScroll: true });
 }
 
 // Turning the page by hand: while the lens is held or on its way back, the pages slide along with it, and
@@ -62,9 +59,9 @@ const pageResponse = { held: 0.2, released: 0.46 };
 const pageLandingDelay = 200;
 // Room between the pages when one is below the other, in px, for the edge the lower one has in styles.css.
 const pageEdge = 80;
+let turnedBefore = false;
 function startPageTurn(lens) {
-  finishViewExit();
-  finishPageLanding();
+  turnedBefore = true;
   for (const view of views) stopAnimations(view.page);
   pageArea.classList.add("is-turning");
   // The lower page starts higher up when it is scrolled, so it has that much further to go to be out of sight.
@@ -106,10 +103,10 @@ function followPageTurn(lens) {
 // Released on a page. Opening it changes the address and lays the page out again, and either would hold up the
 // very frame in which the lens lets go. So the motion is handed to the compositor first, and the page opens a
 // moment into it.
-function landPageTurn(view, lens) {
-  if (!pageTurn) startPageTurn(lens);
-  finishPageLanding();
-  pageTurn.landing = { view, timer: setTimeout(finishPageLanding, pageLandingDelay) };
+function landPageTurn(view) {
+  // 要開的頁從頂端開始，手機的頁首也跟著一起展開，不等頁面開好才動。下一格才做，不耽誤放手的這一格。
+  const header = requestAnimationFrame(() => fitHeader({ top: true }));
+  pageTurn.landing = { view, header, timer: setTimeout(finishPageLanding, pageLandingDelay) };
   markCurrentLinks(view);
 }
 
@@ -128,11 +125,13 @@ function finishPageLanding() {
 // the browser's history nor sends the page that comes back to its top. Tells whether a page was taken back.
 function cancelPageLanding() {
   if (!pageTurn?.landing) return false;
-  const { view, timer } = pageTurn.landing;
+  const { header, timer } = pageTurn.landing;
   pageTurn.landing = null;
   clearTimeout(timer);
+  cancelAnimationFrame(header);
+  fitHeader(scrolledTo);
   markCurrentLinks(activeView);
-  return view !== activeView;
+  return true;
 }
 
 function finishPageTurn() {
@@ -151,56 +150,46 @@ function finishPageTurn() {
 
 // The page that isn't open stays laid out out of sight (see .workspace[hidden] in styles.css), so opening it
 // doesn't have to wait for that. Whatever has changed in it is worked out while the browser has nothing to do.
+// The first time takes long, so its blocks stand in line and get their turn one by one: whoever starts typing
+// in the meantime has to wait for one at the most.
+for (const view of views) for (const block of view.page.querySelectorAll(".report-block")) block.classList.add("is-in-line");
 let preparing = 0;
-const whenIdle = window.requestIdleCallback ?? ((work) => setTimeout(work, 200));
 function prepareHiddenPage() {
   if (preparing) return;
   preparing = whenIdle(() => {
     preparing = 0;
+    const { page, heading } = views.find((view) => view !== activeView);
+    const next = page.querySelector(".is-in-line");
+    next?.classList.remove("is-in-line");
     // Asking for a size is what makes the browser lay it out.
-    for (const view of views) if (view !== activeView) void view.heading.offsetHeight;
+    void heading.offsetHeight;
+    if (next) prepareHiddenPage();
+    else if (!rehearsePageTurn()) prepareFolds();
   });
 }
-window.addEventListener("resize", prepareHiddenPage);
+onWidthChange(prepareHiddenPage);
 
-function finishViewExit() {
-  if (!viewExit) return;
-  const { animation, timer, view } = viewExit;
-  viewExit = null;
-  clearTimeout(timer);
-  animation.cancel();
-  showView(view, true);
-}
-
-// "Fade through" between top-level destinations: the old page fades out quickly, then the
-// new page fades in. The navigation indicator moves immediately. Changing your mind halfway
-// carries on from the opacity on screen instead of jumping to the start. This is for the keyboard, the
-// title and the browser's back button; pages opened with the lens turn along with it instead.
-function goToView(view) {
-  // Going elsewhere before the page let go on has opened: it must not open, or change the address, after all.
-  if (pageTurn?.landing && pageTurn.landing.view !== view) cancelPageLanding();
-  finishPageTurn();
-  const outgoing = activeView.page;
-  const opacity = canAnimate(outgoing) ? Number(getComputedStyle(outgoing).opacity) : 1;
-  if (viewExit) {
-    clearTimeout(viewExit.timer);
-    viewExit.animation.cancel();
-    viewExit = null;
+// 全新的瀏覽器第一次換頁時，要臨時編譯二十幾段顯示卡程式，畫面會停 0.1 秒以上。所以先趁沒有東西在動的時候，
+// 在原地「按下又放開」排練一次：看起來完全沒變，之後真的換頁就不會頓。回傳有沒有開始排練。
+function rehearsePageTurn() {
+  if (turnedBefore || reduceMotion.matches) return false;
+  const lens = lensNavs.find(isShown);
+  if (isMoving() || !canAnimate(lens.nav) || !measureLens(lens)) {
+    setTimeout(prepareHiddenPage, 500);
+    return false;
   }
-  if (view === activeView || !canAnimate(outgoing)) {
-    showView(view, true);
-    if (opacity < 1) animate(outgoing, { opacity: [opacity, 1] }, "effects");
-    return;
-  }
-  markCurrentLinks(view);
-  const animation = animate(outgoing, { opacity: [opacity, 0] }, "exit", { fill: "forwards" });
-  if (!animation) {
-    showView(view, true);
-    return;
-  }
-  // A timer, not the animation's finish event, so the page still switches if frames are throttled.
-  const timer = setTimeout(finishViewExit, motionToken("exit").duration);
-  viewExit = { animation, timer, view };
+  updateLensField(lens);
+  // 玻璃框和另一頁都淡到看不出來（見 styles.css 的 .is-rehearsing），但瀏覽器照樣會畫。
+  lens.nav.classList.add("is-lensing", "is-rehearsing");
+  startPageTurn(lens);
+  views.find((view) => view !== activeView).page.style.opacity = 0.01;
+  const rehearsal = pageTurn;
+  setTimeout(() => {
+    lens.nav.classList.remove("is-rehearsing");
+    // 這時候剛好真的有人按了，就交給那一次。
+    if (!lens.drag && !lens.playing && (!pageTurn || pageTurn === rehearsal)) placeLens(lens);
+  }, 250);
+  return true;
 }
 
 function viewFromLocation() {
@@ -212,13 +201,31 @@ function updateAddress(view) {
   if (window.location.hash !== hash) window.history.pushState(null, "", hash);
 }
 
-function openView(view, lens = null) {
-  if (lens && canAnimate(lens.nav) && (pageTurn || view !== activeView)) {
-    landPageTurn(view, lens);
+// 不是按著選單拖的換頁都走這裡：點標題、鍵盤、瀏覽器的上一頁。和拖著換頁一樣，選取框先走，頁面跟著滑過去。
+function openView(view) {
+  if (pageTurn?.landing?.view === view) return;
+  // Going elsewhere before the page let go on has opened: it must not open, or change the address, after all.
+  const back = cancelPageLanding();
+  if (view === activeView) {
+    if (!back) returnToTop();
     return;
   }
+  const lens = lensNavs.find(isShown);
+  if (canAnimate(lens.nav) && (lens.rects || measureLens(lens))) {
+    catchLens(lens);
+    startPageTurn(lens);
+    landPageTurn(view);
+    return;
+  }
+  finishPageTurn();
   updateAddress(view);
-  goToView(view);
+  showView(view, true);
+}
+
+// 已經在這一頁又按一次：滑回頂端。
+function returnToTop() {
+  window.scrollTo({ top: 0, behavior: reduceMotion.matches ? "instant" : "smooth" });
+  activeView.heading.focus({ preventScroll: true });
 }
 
 function navigate(event, view) {
@@ -232,7 +239,24 @@ for (const view of views) {
   view.mobileLink.addEventListener("click", (event) => navigate(event, view));
 }
 brand.addEventListener("click", (event) => navigate(event, homeView));
-window.addEventListener("hashchange", () => goToView(viewFromLocation()));
+
+// 瀏覽器的上一頁、下一頁。捲動位置自己管：交給瀏覽器的話，它會先把還沒換掉的這一頁捲走，畫面會跳一下。
+// 重新整理、從別的網站回來時才讓瀏覽器照舊捲回原位。
+window.addEventListener("popstate", (event) => {
+  const view = viewFromLocation();
+  if (view === activeView && !pageTurn?.landing) return;
+  if (!event.hasUAVisualTransition) {
+    openView(view);
+    return;
+  }
+  // 手指從螢幕邊緣滑回來時，瀏覽器已經把畫面滑過去了，不必再滑一次。
+  cancelPageLanding();
+  finishPageTurn();
+  showView(view, true);
+});
+window.history.scrollRestoration = "manual";
+window.addEventListener("pagehide", () => { window.history.scrollRestoration = "auto"; });
+window.addEventListener("pageshow", () => { window.history.scrollRestoration = "manual"; });
 
 // Liquid glass selection for both navigation bars. Press anywhere on a bar and the selection lifts
 // into a clear lens under the finger or pointer, follows it, and on release snaps to the nearest page,
@@ -259,48 +283,12 @@ const lensGrow = 8;
 const lensMaxStretch = 0.05;
 // How far a pointer may wander, in px, and still count as a tap.
 const lensSlop = 6;
+// 放手時手指每毫秒還在走 flickSpeed px 以上就算甩一下，離最後一次移動超過 flickWindow 毫秒則是手已經停住。
+// 甩的時候照手指的速度推算還會往前滑多遠：用 Apple 計算捲動減速的方式，每過一毫秒剩 0.995。
+const flickSpeed = 0.2;
+const flickWindow = 50;
+const flickReach = 0.995 / (1 - 0.995);
 let lensClickGuardUntil = 0;
-
-// response: roughly how long the spring takes, in seconds; damping: 1 stops without overshooting;
-// rest: how close to the target counts as arrived.
-function createSpring(value, response, damping, rest) {
-  return { value, velocity: 0, target: value, omega: 2 * Math.PI / response, damping, rest };
-}
-
-// Where a spring is after some seconds, and how fast it moves, worked out exactly rather than step by step.
-function springAt({ value, velocity, target, omega, damping }, seconds) {
-  const offset = value - target;
-  const decay = omega * damping;
-  const fall = Math.exp(-decay * seconds);
-  if (damping >= 1) {
-    const slope = velocity + omega * offset;
-    const now = (offset + slope * seconds) * fall;
-    return { value: target + now, velocity: slope * fall - omega * now };
-  }
-  const swing = omega * Math.sqrt(1 - damping * damping);
-  const side = (velocity + decay * offset) / swing;
-  const cos = Math.cos(swing * seconds);
-  const sin = Math.sin(swing * seconds);
-  return {
-    value: target + fall * (offset * cos + side * sin),
-    velocity: fall * ((side * swing - decay * offset) * cos - (offset * swing + decay * side) * sin),
-  };
-}
-
-function springResting({ target, rest }, { value, velocity }) {
-  return Math.abs(value - target) < rest && Math.abs(velocity) < rest * 20;
-}
-
-function advanceSprings(state, seconds) {
-  for (const spring of Object.values(state.springs)) Object.assign(spring, springAt(spring, seconds));
-}
-
-function finishSprings(state) {
-  for (const spring of Object.values(state.springs)) {
-    spring.value = spring.target;
-    spring.velocity = 0;
-  }
-}
 
 // The scale a held lens reaches on each axis, before any stretch from moving it.
 function liftScale(width, height) {
@@ -511,9 +499,6 @@ function lensLooks(state, { position, size, stretch }) {
   ];
 }
 
-const springValues = (springs, seconds) => Object.fromEntries(
-  Object.entries(springs).map(([name, spring]) => [name, springAt(spring, seconds).value]));
-
 function drawLens(state) {
   const looks = lensLooks(state, springValues(state.springs, 0));
   state.layers.forEach((layer, index) => Object.assign(layer.style, looks[index]));
@@ -526,10 +511,8 @@ function catchLens(state) {
   if (state.frame) state.caught = state.time;
   state.frame = 0;
   if (!state.playing) return;
-  advanceSprings(state, (state.playing[0].currentTime ?? 0) / 1000);
-  for (const animation of state.playing) animation.cancel();
+  state.caught = catchSprings(state.springs, state.playing);
   state.playing = null;
-  state.caught = document.timeline.currentTime;
 }
 
 // Chrome never quite lets go of an element that has been animated: from then on, each change of its style takes
@@ -549,7 +532,7 @@ function renewLayers(state) {
 function placeLens(state) {
   catchLens(state);
   state.caught = null;
-  finishSprings(state);
+  restSprings(state.springs);
   drawLens(state);
   if (state.drag) return;
   state.nav.classList.remove("is-lensing");
@@ -569,10 +552,10 @@ function followSprings(state) {
   state.caught = null;
   const step = (now) => {
     state.time = now;
-    advanceSprings(state, Math.min(Math.max(now - last, 0), 64) / 1000);
+    advanceSprings(state.springs, Math.min(Math.max(now - last, 0), 64) / 1000);
     last = Math.max(now, last);
     const moving = Object.values(state.springs).some((spring) => !springResting(spring, spring));
-    if (!moving) finishSprings(state);
+    if (!moving) restSprings(state.springs);
     drawLens(state);
     followPageTurn(state);
     state.frame = moving ? requestAnimationFrame(step) : 0;
@@ -588,26 +571,6 @@ function lensTolerance({ span, length }) {
   };
 }
 
-// The frames that say all there is to say about a motion: the ones left out lie on the line between those kept.
-// Where a spring settles that is most of them, and each one costs a slow phone time just as the finger lets go.
-function keyFrames(frames, tolerance) {
-  const names = Object.keys(tolerance);
-  const fits = (from, to) => {
-    for (let index = from + 1; index < to; index += 1) {
-      const share = (index - from) / (to - from);
-      for (const name of names) {
-        const line = frames[from][name] + (frames[to][name] - frames[from][name]) * share;
-        if (Math.abs(frames[index][name] - line) > tolerance[name]) return false;
-      }
-    }
-    return true;
-  };
-  const kept = [0];
-  for (let to = 2; to < frames.length; to += 1) if (!fits(kept.at(-1), to)) kept.push(to - 1);
-  kept.push(frames.length - 1);
-  return kept;
-}
-
 // Pressed or released: the whole way, of the lens and of the pages that turn along with it, is worked out now and
 // played by the compositor. If it was caught moving just now, the motion counts from that moment, so it carries
 // straight on instead of standing still for the frame or two the browser needs to start an animation.
@@ -615,48 +578,27 @@ function playLens(state) {
   const { nav, springs } = state;
   const startTime = state.caught !== null && document.timeline.currentTime - state.caught < 100 ? state.caught : null;
   state.caught = null;
-  const every = [];
-  const list = Object.values(springs);
-  const animated = canAnimate(nav);
-  for (let frame = 0; animated && frame < 90; frame += 1) {
-    const seconds = frame / 60;
-    if (list.every((spring) => springResting(spring, springAt(spring, seconds)))) break;
-    every.push(springValues(springs, seconds));
-  }
-  if (!every.length) {
+  if (!canAnimate(nav)) {
     placeLens(state);
     return;
   }
-  every.push(Object.fromEntries(Object.entries(springs).map(([name, { target }]) => [name, target])));
-  const last = every.length - 1;
-  const kept = keyFrames(every, lensTolerance(state));
-  const frames = kept.map((frame) => every[frame]);
-  const looks = frames.map((values) => lensLooks(state, values));
   // With no lens on show, only the well has to slide.
   const layers = nav.classList.contains("is-lensing") ? state.layers : state.layers.slice(0, 1);
-  const tracks = layers.map((layer, index) => [layer, looks.map((look) => look[index])]);
-  if (pageTurn?.lens === state) {
-    views.forEach((view, index) => {
-      tracks.push([view.page, frames.map(({ page }) => pageLook(state, index, page))]);
-    });
-  }
-  const duration = last * 1000 / 60;
-  // The layers already carry their final look underneath, so nothing jumps when the animations end.
-  state.layers.forEach((layer, index) => Object.assign(layer.style, looks.at(-1)[index]));
-  for (const [element, keyframes] of tracks) Object.assign(element.style, keyframes.at(-1));
+  const turning = pageTurn?.lens === state;
+  const target = lensLooks(state, Object.fromEntries(Object.entries(springs).map(([name, spring]) => [name, spring.target])));
+  state.layers.forEach((layer, index) => Object.assign(layer.style, target[index]));
   state.animated = true;
-  try {
-    state.playing = tracks.map(([element, keyframes]) => {
-      const animation = element.animate(keyframes.map((look, index) => ({ ...look, offset: kept[index] / last })), { duration });
-      if (startTime !== null) animation.startTime = startTime;
-      return animation;
-    });
-  } catch (error) {
-    console.warn("略過動畫：", error);
+  state.playing = playSprings(springs, lensTolerance(state), [...layers, ...(turning ? views.map(({ page }) => page) : [])], (values) => [
+    ...lensLooks(state, values).slice(0, layers.length),
+    ...(turning ? views.map((_, index) => pageLook(state, index, values.page)) : []),
+  ], startTime);
+  if (!state.playing) {
     placeLens(state);
     return;
   }
-  state.playing[0].addEventListener("finish", () => placeLens(state));
+  // On a device that has just been stuck, word that a motion is over may come after the next one has begun.
+  const [first] = state.playing;
+  first.addEventListener("finish", () => { if (first === state.playing?.[0]) placeLens(state); });
 }
 
 // The faster someone goes back and forth, sliding or tapping, the faster the pages follow, so that every turn
@@ -689,6 +631,8 @@ function restLens(state) {
   if (state.playing && position.target === target && size.target === 0) return;
   catchLens(state);
   position.target = target;
+  // The next turn starts from here, wherever the last one had got to.
+  Object.assign(state.rhythm, { furthest: target, direction: 0 });
   sendPage(state, target, pageResponse.released);
   // Gentler from here on, but no slower than the page is already going, or it would shoot past.
   const left = target - page.value;
@@ -702,6 +646,18 @@ function restLens(state) {
   state.placed = true;
 }
 
+// 選取框在 place 時，最靠近哪一頁。
+function nearestPage({ rects, axis }, place) {
+  const distances = rects.map((rect) => Math.abs(rect[axis] - place));
+  return distances.indexOf(Math.min(...distances));
+}
+
+// The label that would open stays bright, as it was under the pointer before the press.
+function markTarget(state, target) {
+  state.drag.target = target;
+  state.copies[1].forEach((copy, index) => copy.classList.toggle("is-target", index === target));
+}
+
 function followLens(state, event) {
   const { rects, axis, drag, springs } = state;
   const size = axis === "x" ? rects[0].w : rects[0].h;
@@ -709,12 +665,7 @@ function followLens(state, event) {
   const pointerY = (event.clientY - state.top) / state.scale;
   const pointer = axis === "x" ? pointerX : pointerY;
   const under = Math.min(Math.max(pointer - size / 2, rects[0][axis]), rects.at(-1)[axis]);
-  let target = 0;
-  rects.forEach((rect, index) => {
-    if (Math.abs(rect[axis] - under) < Math.abs(rects[target][axis] - under)) target = index;
-  });
-  const pointed = drag.target;
-  drag.target = target;
+  const target = nearestPage(state, under);
   const glareAt = (position) => {
     const [x, y] = axis === "x" ? [position, rects[0].y] : [rects[0].x, position];
     const glareX = (pointerX - x - rects[0].w / 2) * state.lift[0];
@@ -723,14 +674,13 @@ function followLens(state, event) {
   };
   if (state.playing) {
     // Pressed and not moved yet: the lens is on its way by itself, and a trembling finger changes nothing.
-    if (!drag.moved && pointed === target) {
+    if (!drag.moved && drag.target === target) {
       glareAt(rects[target][axis]);
       return;
     }
     catchLens(state);
   }
-  // The label that would open stays bright, as it was under the pointer before the press.
-  state.copies[1].forEach((copy, index) => copy.classList.toggle("is-target", index === target));
+  markTarget(state, target);
   // Until the pointer really moves, the lens sits on the label that was pressed, not on the pointer, so
   // after a tap there is nothing left to put right.
   const position = drag.moved ? under : rects[target][axis];
@@ -745,13 +695,15 @@ function followLens(state, event) {
     const moved = springs.position.value + along - springs.position.target;
     springs.position.value = Math.min(Math.max(moved, 0), state.span);
     springs.position.target = along;
-    const speed = (position - drag.position) / Math.max(event.timeStamp - drag.time, 1);
-    drag.speed = drag.speed * 0.5 + speed * 0.5;
   }
+  // 手指多快（每毫秒幾 px）：看最近 flickWindow 毫秒多一點總共走了多遠，短短一甩也量得準。
+  const { trail } = drag;
+  trail.push({ time: event.timeStamp, pointer });
+  while (trail.length > 2 && event.timeStamp - trail[1].time >= flickWindow) trail.shift();
+  drag.speed = (pointer - trail[0].pointer) / Math.max(event.timeStamp - trail[0].time, 1);
+  drag.position = position;
   noteTurn(state, along, event.timeStamp);
   sendPage(state, along, drag.moved ? pageResponse.held : pageResponse.released);
-  drag.time = event.timeStamp;
-  drag.position = position;
   glareAt(position);
   if (!drag.moved) {
     playLens(state);
@@ -769,9 +721,17 @@ function followLens(state, event) {
   }, 100);
 }
 
-function endLens(state, commit) {
+// 放開（time 是那一刻），或是被打斷（沒有 time）。
+function endLens(state, time = null) {
   const { nav, drag } = state;
   if (!drag) return;
+  const commit = time !== null && Boolean(state.rects);
+  // 輕輕一甩也能換頁，不必拖過一半：看會滑到哪裡，離哪一頁近就開哪一頁。
+  if (commit && drag.moved) {
+    if (time - drag.trail.at(-1).time > flickWindow) drag.speed = 0;
+    const flick = Math.abs(drag.speed) < flickSpeed ? 0 : drag.speed * flickReach;
+    markTarget(state, nearestPage(state, drag.position + flick));
+  }
   state.drag = null;
   clearTimeout(state.relax);
   catchLens(state);
@@ -780,20 +740,22 @@ function endLens(state, commit) {
   const view = views[drag.target];
   // The lens leaves the finger at the finger's speed, but not so fast that it would shoot past its page.
   const { position } = state.springs;
-  const landing = commit && state.rects ? state.rects[drag.target][state.axis] - state.rects[0][state.axis] : position.value;
+  const landing = commit ? state.rects[drag.target][state.axis] - state.rects[0][state.axis] : position.value;
   const limit = position.omega * Math.abs(landing - position.value);
   position.velocity = Math.min(Math.max(position.velocity + drag.speed * 1000, -limit), limit);
   if (commit) {
     // The browser may still send a click for this press; it would open a page a second time.
     lensClickGuardUntil = performance.now() + 600;
-    // Sliding or quickly tapping away and back onto the open page leaves it as it was; a plain tap on it still
-    // returns to the top.
-    if (!((drag.moved || drag.back) && view === activeView)) {
-      openView(view, state);
+    if (view !== activeView) {
+      if (pageTurn) landPageTurn(view);
+      else openView(view);
       return;
     }
   }
   restLens(state);
+  // Sliding or quickly tapping away and back onto the open page leaves it as it was; a plain tap on it returns to
+  // the top.
+  if (commit && !drag.moved && !drag.back) returnToTop();
 }
 
 function createLens(nav, links) {
@@ -844,7 +806,7 @@ function createLens(nav, links) {
     updateLensField(state);
     const start = state.axis === "x" ? event.clientX : event.clientY;
     state.drag = {
-      pointerId: event.pointerId, start, moved: false, following: false, back: false, target: 0, speed: 0,
+      pointerId: event.pointerId, start, moved: false, following: false, back: false, target: 0, speed: 0, trail: [],
     };
     try {
       nav.setPointerCapture(event.pointerId);
@@ -858,6 +820,7 @@ function createLens(nav, links) {
       startPageTurn(state);
     }
     state.placed = true;
+    nav.classList.remove("is-rehearsing");
     nav.classList.add("is-pressed", "is-lensing");
     state.springs.size.target = 1;
     followLens(state, event);
@@ -870,10 +833,10 @@ function createLens(nav, links) {
     followLens(state, event);
   });
   nav.addEventListener("pointerup", (event) => {
-    if (state.drag && event.pointerId === state.drag.pointerId) endLens(state, true);
+    if (state.drag && event.pointerId === state.drag.pointerId) endLens(state, event.timeStamp);
   });
-  nav.addEventListener("pointercancel", () => endLens(state, false));
-  nav.addEventListener("lostpointercapture", () => endLens(state, false));
+  nav.addEventListener("pointercancel", () => endLens(state));
+  nav.addEventListener("lostpointercapture", () => endLens(state));
   nav.addEventListener("dragstart", (event) => event.preventDefault());
   // A long press would otherwise open the link menu in the middle of a slide.
   nav.addEventListener("contextmenu", (event) => {
@@ -900,7 +863,7 @@ createLens(navigation, views.map((view) => view.link));
 createLens(bottomNavigation, views.map((view) => view.mobileLink));
 
 wideLayout.addEventListener("change", () => {
-  for (const state of lensNavs) endLens(state, false);
+  for (const state of lensNavs) endLens(state);
   finishPageTurn();
   const previousNavigation = wideLayout.matches ? bottomNavigation : navigation;
   if (previousNavigation.contains(document.activeElement)) {
@@ -940,7 +903,7 @@ function setHeaderCompact(compact) {
   oldHeaderPlate.hidden = false;
   // 新底板先蓋上來，舊的再退場，玻璃才不會中途變淡。
   animate(headerPlate, { opacity: [0, 1] }, "effects");
-  animate(oldHeaderPlate, { opacity: [1, 0] }, "effects", { delay: motionToken("exit").duration, fill: "backwards" });
+  animate(oldHeaderPlate, { opacity: [1, 0] }, "effects", { delay: 90, fill: "backwards" });
   animate(headerPlate, { transform: [`scale(${1 / scaleX}, ${1 / scaleY})`, "scale(1)"] }, "spatial");
   animate(oldHeaderPlate, { transform: ["scale(1)", `scale(${scaleX}, ${scaleY})`] }, "spatial")
     ?.addEventListener("finish", () => { oldHeaderPlate.hidden = true; });
@@ -950,20 +913,26 @@ function setHeaderCompact(compact) {
   });
 }
 
+// 捲到哪裡了：top 是停在頁面最上面；passed 是已經捲過頁首該縮小的地方。
+const scrolledTo = { top: true, passed: false };
+
+function fitHeader({ top, passed }) {
+  for (const bar of [siteHeader, bottomNavigation]) bar.classList.toggle("is-scrolled", !top);
+  if (top) setHeaderCompact(false);
+  else if (passed) setHeaderCompact(true);
+}
+
 const pageStart = byId("page-start");
 const headerCollapseThreshold = byId("header-collapse-threshold");
 const pageEnd = byId("page-end");
 const pageEdges = new IntersectionObserver((entries) => {
-  for (const entry of entries) {
-    if (entry.target === pageStart) {
-      for (const bar of [siteHeader, bottomNavigation]) bar.classList.toggle("is-scrolled", !entry.isIntersecting);
-      if (entry.isIntersecting) setHeaderCompact(false);
-    } else if (entry.target === headerCollapseThreshold) {
-      if (!entry.isIntersecting) setHeaderCompact(true);
-    } else {
-      document.body.classList.toggle("can-scroll-down", !entry.isIntersecting);
-    }
+  for (const { target, isIntersecting } of entries) {
+    if (target === pageStart) scrolledTo.top = isIntersecting;
+    else if (target === headerCollapseThreshold) scrolledTo.passed = !isIntersecting;
+    else document.body.classList.toggle("can-scroll-down", !isIntersecting);
   }
+  // 正要換到別頁時，頁首已經先照那一頁的樣子換好了。
+  if (!pageTurn?.landing) fitHeader(scrolledTo);
 });
 pageEdges.observe(pageStart);
 pageEdges.observe(headerCollapseThreshold);
