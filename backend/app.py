@@ -27,7 +27,7 @@ from .site_page import SITE_DATA, public_page
 from .site_table import STEPS, build_site_table
 from .storage import (
     HONEST_SEEN_EVALUATION_VERSION, clear_training_files, load_latest, load_training_files, publish, read_json,
-    replaced_files, stage_training_files, write_json,
+    replaced_files, stage_training_files, use_retests, write_json,
 )
 from .training import TrainingError, train
 
@@ -286,12 +286,14 @@ async def train_in_background(state, run_id, sources, training_files, new_ids):
         files = [file for file, source in zip(training_files, sources, strict=True) if source in kept]
         if replaced:
             balls, counts = read_excel(kept, progress)
+        balls, counts, retested = use_retests(balls, counts, new_ids)
         progress("reading", "Excel 已展開為逐球資料", counts=counts)
         models, records, report, chances = train(balls, counts, run_id, progress)
         # 清除已上傳資料後是重新開始，不和之前的模型比。
         comparison = compare_runs(state.published, records) if state.published and state.training_files else None
         progress("publishing", "保存模型、逐折驗證紀錄與報表", review={
             "replaced": list(replaced.values()),
+            "retested": retested,
             "comparison": comparison,
             "suspects": suspicious_rows(balls, records, chances, new_ids),
         })

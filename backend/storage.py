@@ -17,7 +17,7 @@ from sklearn.base import is_classifier, is_regressor
 from sklearn.utils.validation import check_is_fitted
 
 from .evaluation import landing_spread
-from .excel_loader import PARAMETER_KEYS, ExcelSource
+from .excel_loader import PARAMETER_KEYS, ExcelSource, is_valid
 
 
 # 版本 2：模型內含旋球角度與交互特徵轉換，候選加入梯度提升樹及三模型平均。
@@ -210,6 +210,30 @@ def replaced_files(sources, balls, new_ids):
             if (before & after).total() > SAME_FILE_SHARE * before.total():
                 replaced[old.file_id] = {"old": old.filename, "new": new.filename}
     return replaced
+
+
+def use_retests(balls, counts, new_ids):
+    """重測過的列只用重測的結果，拿掉原本那一列；還沒測的列沒有球，原本的紀錄照舊。
+
+    檔名、列號和四參數都相同才換，原本的檔案重新排過時才不會拿錯列。
+    每一列都換，不看重測的結果像不像模型猜的：只換猜得中的，成績會虛高。
+    回傳（要用的球, 球數統計, 這次上傳的重測檔換掉幾列、有幾列找不到原本的紀錄）。
+    """
+    def place(ball):
+        return (ball.filename.casefold(), ball.row), ball.parameters
+
+    retested = {(ball.replaces, ball.parameters) for ball in balls if ball.replaces}
+    kept = [ball for ball in balls if place(ball) not in retested]
+    old_rows = {(ball.file_id, ball.sheet, ball.row) for ball in balls if place(ball) in retested}
+
+    valid = sum(is_valid(ball.landing) for ball in kept)
+    total = counts["total_balls"] - 5 * len(old_rows)
+    counts = {
+        "total_balls": total, "valid_balls": valid, "invalid_balls": len(kept) - valid, "missing_balls": total - len(kept),
+    }
+    new = {(ball.replaces, ball.parameters) for ball in balls if ball.replaces and ball.file_id in new_ids}
+    found = len(new & {place(ball) for ball in balls})
+    return kept, counts, {"found": found, "missing": len(new) - found}
 
 
 def load_predictions(path, expected_balls):

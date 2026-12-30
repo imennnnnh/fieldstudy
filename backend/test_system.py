@@ -32,7 +32,7 @@ from .review import MIN_SHARED_SETTINGS, compare_runs, suspicious_rows
 from .site_table import (
     NO_PROBABILITY, SIZES, STEPS, build_site_table, encode, landing_hundredths, whole_percents,
 )
-from .storage import KEEP_RUNS, PublishedRun, prune_old_runs, read_json, replaced_files, write_json
+from .storage import KEEP_RUNS, PublishedRun, prune_old_runs, read_json, replaced_files, use_retests, write_json
 from .training import (
     Steps, TrainingError, choose_winners, cross_validate, make_folds, outlier_mask, prepare_validity, seen_evaluation,
     seen_folds, train, train_validity,
@@ -147,6 +147,19 @@ class DataTests(unittest.TestCase):
         self.assertEqual(failure.exception.details, {
             "file": "同名.xlsx", "sheet": "實測", "row": 2, "field": "仰角角度", "raw_value": "13.5",
         })
+
+    def test_retested_rows_name_the_row_they_replace(self):
+        """重測檔多兩欄，寫明原本的檔案和列號；沒寫的列就是一般的新資料，列號寫錯要講出來。"""
+        headers = (*EXCEL_HEADERS, "原本的檔案", "原本第幾列")
+        row = ("A", 1, 2, 3, 4, "(1,2)", None, None, None, None)
+        good = self.source(1, workbook_bytes([headers, (*row, " 第一批.XLSX ", "36"), row]))
+        balls, _ = read_excel([good], lambda *args: None)
+        self.assertEqual([(ball.parameters, ball.replaces) for ball in balls], [
+            ((1, 2, 3, 4), ("第一批.xlsx", 36)), ((1, 2, 3, 4), None),
+        ])
+        with self.assertRaises(DataError) as failure:
+            read_excel([self.source(2, workbook_bytes([headers, (*row, "第一批.xlsx")]))], lambda *args: None)
+        self.assertEqual((failure.exception.details["row"], failure.exception.details["field"]), (2, "原本第幾列"))
 
     def test_every_file_needs_a_qualified_sheet(self):
         """確認每份檔案至少有一張格式正確的工作表。"""
@@ -832,6 +845,29 @@ class ReviewTests(unittest.TestCase):
         self.assertFalse(replaced("第一批.xlsx", lambda item: replace(item, parameters=(28, 9, 59, item.row % 99 + 1))))
 
 
+    def test_retests_replace_only_the_rows_they_name(self):
+        """重測檔只換掉它寫明、而且已經測過的列；別份檔案的同一組參數、參數對不上的列都不動。"""
+        old = [ball(row, (3, 3), serve=serve, filename="第一批.xlsx") for row in range(1, 5) for serve in range(1, 6)]
+        elsewhere = ball(1, (5, 5), file_id=2, filename="第二批.xlsx")
+
+        def retest(row, landing, target):
+            return replace(ball(row, landing, file_id=3, filename="重測.xlsx"), replaces=("第一批.xlsx", target))
+
+        # 第 1 列重測成別格、第 2 列重測是無效球、第 3 列寫錯列號（參數對不上），第 4 列還沒測。
+        again = [retest(1, (4, 4), 1), retest(2, (0, 0), 2), retest(3, (4, 4), 4)]
+        # 一共 8 列：第一批 4 列、第二批 1 列、重測檔測過的 3 列。
+        counts = {"total_balls": 40, "valid_balls": 23, "invalid_balls": 1, "missing_balls": 16}
+        balls, left, retested = use_retests([*old, elsewhere, *again], counts, {3})
+        self.assertEqual(balls, [*old[10:], elsewhere, *again])
+        self.assertEqual(left, {"total_balls": 30, "valid_balls": 13, "invalid_balls": 1, "missing_balls": 16})
+        self.assertEqual(retested, {"found": 2, "missing": 1})
+        # 之後每次訓練都照樣換掉，只是不再重複提醒。
+        self.assertEqual(use_retests([*old, elsewhere, *again], counts, set()), (balls, left, {"found": 0, "missing": 0}))
+        # 沒有重測檔時，什麼都不變。
+        counts = {"total_balls": 25, "valid_balls": 21, "invalid_balls": 0, "missing_balls": 4}
+        self.assertEqual(use_retests([*old, elsewhere], counts, {1}), ([*old, elsewhere], counts, {"found": 0, "missing": 0}))
+
+
 async def respond(app, method, path, *, body=b"", content_type=b"application/json", site=None, host=b"127.0.0.1:8000"):
     """直接送出 ASGI 請求，收集 HTTP 狀態、標頭與原始內容。"""
     messages = []
@@ -1241,6 +1277,31 @@ class APITests(unittest.IsolatedAsyncioTestCase):
         restarted = create_app(self.root)
         async with restarted.router.lifespan_context(restarted):
             self.assertEqual((await request(restarted, "GET", "/api/training/status"))[1]["review"], review)
+
+    async def test_a_retest_upload_replaces_only_its_rows(self):
+        """只上傳重測的那幾列：原本的檔案留著，但測過的列改用重測的結果；之後重新訓練也一樣。"""
+        rows = [("資料", angle, 2, 3, 4, "(1,2)", "(1,3)") for angle in range(1, 9)]
+        headers = (*EXCEL_HEADERS, "原本的檔案", "原本第幾列")
+        blank = (None,) * 5
+        retest = [
+            ("重測", 8, 2, 3, 4, *("(5,5)",) * 5, "第一批.xlsx", 9), ("重測", 7, 2, 3, 4, *blank, "第一批.xlsx", 8),
+        ]
+        app = create_app(self.root)
+        async with app.router.lifespan_context(app):
+            with patch("backend.models.TREE_COUNT", 2):
+                for files, expected in (
+                    ([("第一批.xlsx", workbook_bytes([EXCEL_HEADERS, *rows]))], (16, {"found": 0, "missing": 0})),
+                    ([("重測.xlsx", workbook_bytes([headers, *retest]))], (19, {"found": 1, "missing": 0})),
+                    ([], (19, {"found": 0, "missing": 0})),
+                ):
+                    await request(app, "POST", "/api/training", **multipart(files))
+                    await app.state.task
+                    _, job = await request(app, "GET", "/api/training/status")
+                    self.assertEqual((job["status"], job["counts"]["valid_balls"], job["review"]["retested"]),
+                                     ("completed", *expected))
+            self.assertEqual(job["saved_training_files"], ["第一批.xlsx", "重測.xlsx"])
+            self.assertEqual(app.state.published.measured[8, 2, 3, 4], [(5, 5)] * 5)
+            self.assertEqual(app.state.published.measured[7, 2, 3, 4], [(1, 2), (1, 3)])
 
     async def test_a_worse_model_is_not_switched_to(self):
         """新模型明顯變差時，正式模型、已保存的檔案和網站的表都維持原樣；清除資料重新開始就不再比較。"""

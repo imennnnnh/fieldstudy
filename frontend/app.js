@@ -188,6 +188,15 @@ function renderSuspects({ new_only: newOnly, rows }) {
   )));
 }
 
+// 這次上傳換掉了哪些舊資料：改正過的檔案整份換，重測檔只換它寫明的那幾列。
+function describeReplacements({ replaced, retested }) {
+  const messages = replaced.map(({ old, new: current }) =>
+    old === current ? `「${old}」已換成這次上傳的版本` : `「${old}」已換成「${current}」`);
+  if (retested?.found) messages.push(`${formatNumber(retested.found)} 列已換成重測的結果`);
+  if (retested?.missing) messages.push(`${formatNumber(retested.missing)} 列找不到原本的紀錄，當成新資料加入`);
+  return messages.join("，");
+}
+
 function renderReview(job) {
   // 新模型上線（或確定不換）之後才有結論；沒有換過訓練就不必重畫。
   const review = ["site_table", "completed", "rejected"].includes(job.phase) ? job.review : null;
@@ -197,8 +206,7 @@ function renderReview(job) {
   const panel = byId("training-review");
   panel.hidden = !review;
   if (!review) return;
-  setText(byId("replaced-files"), job.status === "rejected" ? "" : review.replaced.map(({ old, new: current }) =>
-    old === current ? `「${old}」已換成這次上傳的版本` : `「${old}」已換成「${current}」`).join("，"));
+  setText(byId("replaced-files"), job.status === "rejected" ? "" : describeReplacements(review));
   renderModelComparison(review.comparison);
   renderSuspects(review.suspects);
   reveal(panel);
