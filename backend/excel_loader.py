@@ -22,6 +22,9 @@ EXCEL_HEADERS = (
     *(label for _, label, _ in PARAMETERS),
     *(f"發球{ball}_落點" for ball in range(1, 6)),
 )
+# 重測檔多這兩欄，寫明這一列原本記在哪份檔案的第幾列；列號的上限是 Excel 的最大列數。
+RETEST_FILE = "原本的檔案"
+RETEST_ROW = ("row", "原本第幾列", 1048576)
 INVALID_LABELS = {"未過網", "球碰網後沒有進入有效區", "飛出台面", "碰桌後彈出"}
 COORDINATE = re.compile(r"\(\s*([1-5])\s*,\s*([1-5])\s*\)")
 NUMBER_TEXT = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
@@ -58,6 +61,8 @@ class Ball:
     parameters: tuple[int, int, int, int]
     raw_landing: str
     landing: tuple[int, int]
+    # 重測檔才有：這一列要換掉的（檔名, 列號）。
+    replaces: tuple[str, int] | None = None
 
 
 def parse_integer(value, label, maximum):
@@ -117,13 +122,19 @@ def read_sheets(workbook, source, balls, counts):
         if any(headers.count(header) != 1 for header in EXCEL_HEADERS):
             continue
         columns = [headers.index(header) for header in EXCEL_HEADERS]
+        columns += [headers.index(header) if header in headers else None for header in (RETEST_FILE, RETEST_ROW[1])]
         sheets.append(sheet.title)
         for row_number, row in enumerate(rows, start=2):
-            test_id, *values = [row[i] if i < len(row) else None for i in columns]
+            test_id, *values, old_file, old_row = [
+                None if i is None or i >= len(row) else row[i] for i in columns
+            ]
             if all(is_blank(value) for value in values):
                 continue
+            fields = list(zip(values[:4], PARAMETERS, strict=True))
+            if not is_blank(old_file):
+                fields.append((old_row, RETEST_ROW))
             settings = []
-            for value, (_, label, maximum) in zip(values[:4], PARAMETERS, strict=True):
+            for value, (_, label, maximum) in fields:
                 try:
                     settings.append(parse_integer(value, label, maximum))
                 except DataError as error:
@@ -135,7 +146,8 @@ def read_sheets(workbook, source, balls, counts):
                         field=label, raw_value=repr(value),
                     ) from error
             counts["total_balls"] += 5
-            parameters = tuple(settings)
+            parameters = tuple(settings[:4])
+            replaces = None if is_blank(old_file) else (str(old_file).strip().casefold(), settings[4])
             for serve, value in enumerate(values[4:], start=1):
                 landing = parse_landing(value)
                 if landing is None:
@@ -145,7 +157,7 @@ def read_sheets(workbook, source, balls, counts):
                 balls.append(Ball(
                     f"{source.file_id}:{sheet.title}:{row_number}:{serve}",
                     source.file_id, source.filename, sheet.title, row_number,
-                    test_id, serve, parameters, value, landing,
+                    test_id, serve, parameters, value, landing, replaces,
                 ))
     return sheets
 
