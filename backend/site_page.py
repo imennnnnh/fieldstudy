@@ -50,8 +50,6 @@ REPLACEMENTS = (
     ("/static/app.js", "/static/site.js"),
     # 網站放在 GitHub 的子資料夾底下，檔案位置要從目前的網頁算起。
     ('"/static/', '"static/'),
-    # 訪客一進來先看到落點預測；另一頁只剩成績可看。
-    ("<body>", '<body data-home="prediction-view">'),
     ("模型訓練", "模型成績"),
     ("等待訓練迴歸模型", "資料載入中…"),
 )
