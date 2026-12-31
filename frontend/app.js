@@ -17,7 +17,7 @@ const phases = {
   refitting: "正式模型重訓",
   validity: "有效球機率模型",
   publishing: "保存與發布",
-  site_table: "公開網站的表",
+  site_table: "答案表",
 };
 
 let trainingActive = false;
@@ -30,6 +30,8 @@ let submittedRun = null;
 let displayedRun = null;
 let latestRun = null;
 let reviewedRun = null;
+// 哪一個模型的答案表已經載入過，就不再重抓。
+let tableRun = null;
 let polling = null;
 let pollTimer;
 
@@ -86,7 +88,8 @@ function updateButtons() {
 function renderFileList(list, filenames) {
   if (list.children.length === filenames.length &&
       filenames.every((name, index) => list.children[index].textContent === name)) return;
-  list.replaceChildren(...filenames.map((name) => make("li", "", name)));
+  // 檔名太長時，在底線後面換行。
+  list.replaceChildren(...filenames.map((name) => make("li", "", ...name.split("_").flatMap((part, index) => index ? ["_", make("wbr"), part] : part))));
 }
 
 // ---- 訓練進度 ----
@@ -127,7 +130,10 @@ function renderJob(job) {
   if (stage) message = stage + " · " + message;
   if (!progress.hidden) message += "（已完成 " + Math.round(100 * job.completed / job.total) + "%）";
   if (job.status === "failed") message = "訓練失敗｜" + message;
-  showStatus("train-status", message, job.status === "failed" || job.status === "rejected");
+  // 順利完成只寫在標題旁邊；進度、失敗的原因和要再按一次的提醒，才寫在按鈕下面。
+  const done = job.status === "completed" && job.message === "訓練完成";
+  setText(byId("train-done"), done ? message : "");
+  showStatus("train-status", done ? "" : message, job.status === "failed" || job.status === "rejected");
   const counts = job.status === "completed" ? null : job.counts;
   setText(byId("data-counts"), counts ? formatCounts(counts) : "");
   renderReview(job);
@@ -222,6 +228,26 @@ function showReport(report) {
   prepareHiddenPage();
 }
 
+// 「指定落點」查的是答案表，不是問伺服器：訓練完會接著算那張表，要幾分鐘，算好了才載入。
+async function refreshTargets(job) {
+  if (!latestRun || tableRun === latestRun) return;
+  if (job.phase === "site_table") {
+    disableTargets("新模型的答案還在算，好了就能用");
+    return;
+  }
+  try {
+    await openTable("/site/data/predictions.json", { cache: "no-cache" });
+  } catch (error) {
+    // 下一次更新訓練狀態時會再試。
+    console.error(error);
+    disableTargets("答案暫時載入不了，正在重試", true);
+    return;
+  }
+  tableRun = latestRun;
+  if (table.run_id === latestRun) enableTargets();
+  else disableTargets("答案表和正式模型不是同一版，請重新訓練一次");
+}
+
 function scheduleJobRefresh() {
   clearTimeout(pollTimer);
   if (document.hidden || clearingTraining || submitting) return;
@@ -242,6 +268,7 @@ async function refreshJob() {
         latestRun = report.run_id;
         showReport(report);
       }
+      await refreshTargets(job);
     } catch (error) {
       if (!displayedRun || latestRun !== displayedRun) showModelState("unavailable", "暫時無法確認");
       showStatus("train-status", "無法更新訓練狀態，將重新連線。 " + error.message, true);
@@ -279,6 +306,7 @@ byId("training-form").addEventListener("submit", async (event) => {
   submitting = true;
   updateButtons();
   showStatus("train-file-error", "");
+  setText(byId("train-done"), "");
   showStatus("train-status", files.files.length ? "正在上傳 Excel…" : "正在準備已保存的檔案…");
   try {
     const job = await api("/api/training", { method: "POST", body });

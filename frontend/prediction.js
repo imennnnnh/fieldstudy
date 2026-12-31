@@ -6,19 +6,14 @@
 
 const predictionForm = byId("prediction-form");
 const predictionResult = byId("prediction-result");
-const predictionHeatmap = byId("prediction-heatmap-grid");
-const predictionMarker = byId("prediction-heatmap-marker");
+const predictionCourt = createCourt(byId("prediction-court"), () => make("span", "court-cell"));
 const measuredStatus = byId("measured-status");
 const measuredCoordinates = byId("measured-coordinates");
 const measuredX = measuredCoordinates.querySelector('[name="x"]');
 const measuredY = measuredCoordinates.querySelector('[name="y"]');
-const heatmapCells = [];
-const heatmapAxes = { x: [], y: [] };
 // 有效球機率低於 UNLIKELY_VALID 時視為「極可能無效」，落點只當參考；介於兩者之間只提醒。
 const UNLIKELY_VALID = 0.2;
 const UNCERTAIN_VALID = 0.5;
-// 熱圖上低於此值的機率不寫數字，畫面才看得出重點。
-const SMALLEST_SHOWN_CHANCE = 0.05;
 // 第 1～5 格的白話說法（球員 A 視角）。
 const DEPTH_NAMES = ["靠網", "偏靠網", "中段", "偏底線", "底線"];
 const SIDE_NAMES = ["最左", "偏左", "中間", "偏右", "最右"];
@@ -32,12 +27,6 @@ function enablePrediction() {
   if (!predictionReady) showStatus("prediction-status", "等待輸入參數");
   predictionReady = true;
   byId("predict-button").disabled = false;
-}
-
-// 小數落點四捨五入後所屬的格子，和報表「猜中同一格」的算法相同。
-function predictedCell({ x, y }) {
-  const cell = (value) => Math.min(5, Math.max(1, Math.floor(value + 0.5)));
-  return { x: cell(x), y: cell(y) };
 }
 
 // ---- 和實測比對 ----
@@ -86,12 +75,11 @@ function updateMeasuredFields(animated = false) {
 
 // 展開與收合和報表共用（motion.js）；這裡只決定滑完後要露出哪一段。
 const measuredField = measuredStatus.parentElement;
-const measuredSummary = measuredStatus.querySelector("summary");
 const measuredChoices = measuredStatus.querySelector(".choice-list");
 const comparisonBox = byId("comparison").parentElement;
 
 function aimMeasured(seen) {
-  const choosing = folds.get(measuredStatus)?.opening ?? measuredStatus.open;
+  const choosing = isOpening(measuredStatus);
   const rest = choosing ? seen : scrollToRestore(measuredStatus, seen);
   if (!choosing && measuredCoordinates.disabled) return rest;
   // 選項打開時露出選項就好；填座標時連底下的比對結果一起露出來。欄位名稱不能捲出上緣。
@@ -102,112 +90,11 @@ foldAims.set(measuredStatus, (details, seen) => aimMeasured(seen));
 
 measuredStatus.addEventListener("change", () => updateMeasuredFields(true));
 
-// 用滑鼠或手指選好就收起來；用方向鍵挑的時候先開著，按 Enter、空白鍵或 Esc 才收。
-measuredStatus.addEventListener("click", (event) => {
-  if (!event.detail) return;
-  if (event.target.closest("label")) setDetailsOpen(measuredStatus, false);
-});
-measuredStatus.addEventListener("keydown", (event) => {
-  const choosing = event.target instanceof HTMLInputElement && ["Enter", " "].includes(event.key);
-  if (!measuredStatus.open || !(choosing || event.key === "Escape")) return;
-  event.preventDefault();
-  setDetailsOpen(measuredStatus, false);
-});
-measuredStatus.addEventListener("toggle", () => {
-  // 收起來後，選項已經看不見，鍵盤的位置回到框上。
-  if (!measuredStatus.open && measuredStatus.contains(document.activeElement)) measuredSummary.focus({ preventScroll: true });
-});
 measuredCoordinates.addEventListener("input", renderComparison);
 // 按「上一頁」回來時，瀏覽器會自己還原選項，畫面要跟著更新。
 window.addEventListener("pageshow", () => updateMeasuredFields());
 
-// ---- 熱圖與結果 ----
-
-function buildPredictionHeatmap() {
-  // 球員 A 視角：X 往下增加，Y 往右增加；座標寫在球桌邊上，格子裡只放機率。
-  for (const axis of ["x", "y"]) {
-    for (let index = 1; index <= 5; index++) heatmapAxes[axis].push(make("span", "", String(index)));
-    byId("prediction-axis-" + axis).append(...heatmapAxes[axis]);
-  }
-  for (let x = 1; x <= 5; x++) {
-    for (let y = 1; y <= 5; y++) heatmapCells.push({ x, y, cell: make("span", "prediction-heatmap-cell") });
-  }
-  court.prepend(...heatmapCells.map(({ cell }) => cell));
-}
-
-function renderPredictionHeatmap(prediction) {
-  if (!prediction && predictionMarker.hidden) return;
-  const target = prediction && predictedCell(prediction);
-  const chances = prediction?.cell_probabilities;
-  const highest = chances ? Math.max(...chances.flat()) : 1;
-  court.classList.toggle("is-lit", Boolean(prediction));
-  for (const axis of ["x", "y"]) {
-    heatmapAxes[axis].forEach((label, index) => label.classList.toggle("is-active", target?.[axis] === index + 1));
-  }
-  for (const { x, y, cell } of heatmapCells) {
-    const value = chances?.[x - 1][y - 1] ?? 0;
-    cell.classList.toggle("is-predicted", target?.x === x && target.y === y);
-    setText(cell, value >= SMALLEST_SHOWN_CHANCE ? wholePercent(value) : "");
-    if (prediction) {
-      shadeHeatmapCell(cell, chances ? value / highest : 0);
-    } else {
-      cell.style.removeProperty("--heatmap-strength");
-      cell.classList.remove("is-light-cell");
-    }
-  }
-  predictionMarker.hidden = !prediction;
-  if (prediction) {
-    predictionMarker.style.left = (prediction.y - 0.5) / 5 * 100 + "%";
-    predictionMarker.style.top = (prediction.x - 0.5) / 5 * 100 + "%";
-  }
-}
-
-// 手機上落點圖常在畫面下面：等捲到看得見，格子才亮、球才落下，才不會錯過。
-const court = byId("prediction-court");
-const courtSeen = 0.4;
-let waitingLanding = null;
-
-function land() {
-  if (!waitingLanding) return;
-  renderPredictionHeatmap(waitingLanding);
-  waitingLanding = null;
-  courtWatcher.disconnect();
-  dropBall();
-}
-const courtWatcher = new IntersectionObserver((entries) => {
-  if (entries.at(-1).intersectionRatio >= courtSeen) land();
-}, { threshold: courtSeen });
-
-// scroll 是畫面等一下會捲到哪裡。看得到的話也等下一格才落：按下去的那一格少做一點事，慢的裝置才不會頓。
-function showLanding(prediction, scroll) {
-  waitingLanding = prediction;
-  courtWatcher.disconnect();
-  const { top, bottom } = settledBox(court);
-  const seen = Math.min(bottom, scroll + window.innerHeight) - Math.max(top, scroll);
-  if (seen >= (bottom - top) * courtSeen) requestAnimationFrame(land);
-  else whenSettled(() => courtWatcher.observe(court));
-}
-
-// 球從球網那側落下、彈兩下停住；碰到桌面時擴散一圈，格子同時亮起來（延遲寫在 CSS）。
-function dropBall() {
-  if (!canAnimate(predictionMarker)) return;
-  stopAnimations(predictionMarker);
-  const fall = "cubic-bezier(0.5, 0, 0.9, 0.6)";
-  const rise = "cubic-bezier(0.1, 0.4, 0.5, 1)";
-  // 百分比以球自己的大小為準，不必先量球有多大。
-  const height = (balls) => `-50% ${-50 - balls * 100}%`;
-  animate(predictionMarker, [
-    { translate: height(6), scale: 1.5, opacity: 0, easing: fall },
-    { opacity: 1, offset: 0.2 },
-    { translate: height(0), scale: 1, offset: 0.42, easing: rise },
-    { translate: height(1.1), scale: 1.12, offset: 0.62, easing: fall },
-    { translate: height(0), scale: 1, offset: 0.8, easing: rise },
-    { translate: height(0.25), scale: 1.03, offset: 0.9, easing: fall },
-    { translate: height(0), scale: 1, opacity: 1 },
-  ], "effects", { duration: 700, easing: "linear" });
-  animate(predictionMarker, { scale: [0.6, 3.4], opacity: [0.9, 0] }, "effects",
-    { pseudoElement: "::after", delay: 290, duration: 520 });
-}
+// ---- 結果 ----
 
 function validityLevel(probability) {
   if (probability == null) return null;
@@ -232,7 +119,7 @@ function renderPredictionMeters(result) {
   const level = validityLevel(result?.valid_probability);
   if (level) predictionResult.dataset.validity = level;
   else delete predictionResult.dataset.validity;
-  predictionHeatmap.classList.toggle("is-unlikely", level === "unlikely");
+  byId("prediction-court").classList.toggle("is-unlikely", level === "unlikely");
   setText(byId("prediction-validity-label"), level === "uncertain" ? "有效球機率（可能無效）" : "有效球機率");
 
   const cell = result && predictedCell(result);
@@ -267,7 +154,7 @@ function renderPredictionMeasured(cells = []) {
 // 兩個框先固定在現在的高度，旁邊或裡面的東西變多變少時才不會跟著縮放。
 const predictionDetails = byId("prediction-details");
 const heatmapPanel = byId("prediction-heatmap");
-const heatmapFrame = heatmapPanel.querySelector(".prediction-heatmap");
+const heatmapFrame = heatmapPanel.querySelector(".court-frame");
 
 function holdHeights(...boxes) {
   const heights = boxes.map((box) => boxOf(box).height);
@@ -304,7 +191,7 @@ function renderPredictionDetails(result) {
   const chances = result.cell_probabilities;
   if (chances) {
     const cell = predictedCell(result);
-    const [second] = heatmapCells
+    const [second] = predictionCourt.cells
       .filter(({ x, y }) => x !== cell.x || y !== cell.y)
       .map(({ x, y }) => ({ x, y, chance: chances[x - 1][y - 1] }))
       .sort((left, right) => right.chance - left.chance);
@@ -348,7 +235,9 @@ function showPrediction(result) {
     const { top, bottom } = settledBox(predictionResult);
     return Math.max(seen, scrollToShow(top, bottom));
   };
-  showLanding(result, aim(window.scrollY));
+  predictionCourt.show(
+    { target: predictedCell(result), chances: result.cell_probabilities, place: result }, aim(window.scrollY),
+  );
   if (Math.abs(change) < 1) {
     glide(predictionResult, aim);
   } else {
@@ -374,12 +263,11 @@ function showPredictionMessage(state, message) {
   if (lastPrediction) {
     holdHeights(predictionResult);
     lastPrediction = null;
-    waitingLanding = null;
     setText(byId("prediction-place"), "");
     renderPredictionMeters(null);
     renderPredictionMeasured();
     renderPredictionDetails(null);
-    renderPredictionHeatmap(null);
+    predictionCourt.set(null);
     renderComparison();
     markDetails();
   }
@@ -455,5 +343,4 @@ predictionForm.addEventListener("submit", async (event) => {
   }
 });
 
-buildPredictionHeatmap();
 updateMeasuredFields();

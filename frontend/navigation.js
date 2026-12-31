@@ -21,6 +21,10 @@ const views = [
     id: "prediction-view", link: byId("prediction-link"), mobileLink: byId("mobile-prediction-link"),
     heading: byId("prediction-heading"),
   },
+  {
+    id: "target-view", link: byId("target-link"), mobileLink: byId("mobile-target-link"),
+    heading: byId("target-heading"),
+  },
 ];
 for (const view of views) view.page = byId(view.id);
 // 網址沒有指定時先開哪一頁：系統是第一頁，公開網站是落點預測（見 site_page.py）。
@@ -51,9 +55,9 @@ function showView(view, moveFocus = false) {
 // sliding back brings the first one back. They have a spring of their own that heads for the same place as the
 // lens but more gently, so a whole screen moves softly and a shaky finger doesn't shake it.
 // They move a whole screen the way the lens does, like turning a page: side by side along the bottom bar, one
-// below the other beside the side menu. So their text never overlaps and the screen never goes dark in between,
-// which would flicker when someone goes back and forth in a hurry.
-// Both are laid out once, at the press, while nothing moves yet; after that only transform and opacity change.
+// below the other beside the side menu, all in the order of the bar. So their text never overlaps and the screen
+// never goes dark in between, which would flicker when someone goes back and forth in a hurry.
+// All are laid out once, at the press, while nothing moves yet; after that only transform and opacity change.
 const pageResponse = { held: 0.2, released: 0.46 };
 // How long after letting go the page really opens, in ms. Until then another press can still take it back.
 const pageLandingDelay = 200;
@@ -68,19 +72,19 @@ function startPageTurn(lens) {
   const scrolled = activeView === views[0] ? 0 : window.scrollY;
   const shift = lens.axis === "x" ? pageArea.clientWidth : window.innerHeight + pageEdge + scrolled;
   pageTurn = { lens, start: activeView.page.offsetTop, shift, landing: null };
-  // The other page shows its top, wherever the open one is scrolled to.
-  stackPages(activeView, window.scrollY);
+  // The other pages show their top, wherever the open one is scrolled to.
+  stackPages(activeView, () => window.scrollY);
   followPageTurn(lens);
 }
 
-// One page stays in the flow; the other lies over it, offset so that it looks right at this scroll position.
-function stackPages(inFlow, offset) {
+// One page stays in the flow; the others lie over it, each offset so that it looks right at this scroll position.
+function stackPages(inFlow, offsetOf) {
   for (const view of views) {
     const { page } = view;
     const beside = view !== inFlow;
     page.hidden = false;
     page.classList.toggle("is-beside", beside);
-    page.style.top = beside ? pageTurn.start + offset + "px" : "";
+    page.style.top = beside ? pageTurn.start + offsetOf(view) + "px" : "";
   }
 }
 
@@ -117,7 +121,8 @@ function finishPageLanding() {
   clearTimeout(timer);
   updateAddress(view);
   // The page goes back to its top, so the one that leaves is moved up by as much to stay where it was.
-  stackPages(view, -window.scrollY);
+  const scrolled = window.scrollY;
+  stackPages(view, (other) => other === activeView ? -scrolled : 0);
   showView(view, true);
 }
 
@@ -148,24 +153,34 @@ function finishPageTurn() {
   prepareHiddenPage();
 }
 
-// The page that isn't open stays laid out out of sight (see .workspace[hidden] in styles.css), so opening it
-// doesn't have to wait for that. Whatever has changed in it is worked out while the browser has nothing to do.
-// The first time takes long, so its blocks stand in line and get their turn one by one: whoever starts typing
-// in the meantime has to wait for one at the most.
-for (const view of views) for (const block of view.page.querySelectorAll(".report-block")) block.classList.add("is-in-line");
+// The pages that aren't open stay laid out out of sight (see .workspace[hidden] in styles.css), so opening one
+// doesn't have to wait for that. Whatever has changed in them is worked out while the browser has nothing to do.
+// The first time takes long, so their panels and blocks stand in line and get their turn one by one: whoever
+// starts typing in the meantime has to wait for one at the most.
+for (const view of views) {
+  if (view === viewFromLocation()) continue;
+  for (const block of view.page.querySelectorAll(".panel, .report-block")) {
+    // A panel made of blocks lets them wait one by one instead.
+    if (!block.querySelector(".report-block")) block.classList.add("is-in-line");
+  }
+}
 let preparing = 0;
+let unpreparedViews = [];
 function prepareHiddenPage() {
-  if (preparing) return;
-  preparing = whenIdle(() => {
-    preparing = 0;
-    const { page, heading } = views.find((view) => view !== activeView);
-    const next = page.querySelector(".is-in-line");
-    next?.classList.remove("is-in-line");
-    // Asking for a size is what makes the browser lay it out.
-    void heading.offsetHeight;
-    if (next) prepareHiddenPage();
-    else if (!rehearsePageTurn()) prepareFolds();
-  });
+  unpreparedViews = views.filter((view) => view !== activeView);
+  preparing ||= whenIdle(prepareNextBlock);
+}
+
+function prepareNextBlock() {
+  preparing = 0;
+  const { page, heading } = unpreparedViews[0];
+  // Asking for a size is what makes the browser lay it out: the block let in last time, and then the next one.
+  void heading.offsetHeight;
+  const next = page.querySelector(".is-in-line");
+  if (next) next.classList.remove("is-in-line");
+  else unpreparedViews.shift();
+  if (unpreparedViews.length) preparing = whenIdle(prepareNextBlock);
+  else if (!rehearsePageTurn()) prepareFolds();
 }
 onWidthChange(prepareHiddenPage);
 
@@ -179,10 +194,10 @@ function rehearsePageTurn() {
     return false;
   }
   updateLensField(lens);
-  // 玻璃框和另一頁都淡到看不出來（見 styles.css 的 .is-rehearsing），但瀏覽器照樣會畫。
+  // 玻璃框和其他頁都淡到看不出來（見 styles.css 的 .is-rehearsing），但瀏覽器照樣會畫。
   lens.nav.classList.add("is-lensing", "is-rehearsing");
   startPageTurn(lens);
-  views.find((view) => view !== activeView).page.style.opacity = 0.01;
+  for (const view of views) if (view !== activeView) view.page.style.opacity = 0.01;
   const rehearsal = pageTurn;
   setTimeout(() => {
     lens.nav.classList.remove("is-rehearsing");
@@ -201,12 +216,18 @@ function updateAddress(view) {
   if (window.location.hash !== hash) window.history.pushState(null, "", hash);
 }
 
-// 不是按著選單拖的換頁都走這裡：點標題、鍵盤、瀏覽器的上一頁。和拖著換頁一樣，選取框先走，頁面跟著滑過去。
+// 按了「上一頁」，網址會先換；頁面還沒換就又按回來的話，網址也要跟著回到現在這一頁。
+function restoreAddress() {
+  if (viewFromLocation() !== activeView) updateAddress(activeView);
+}
+
+// 不是按著選單拖的換頁都走這裡：鍵盤、瀏覽器的上一頁。和拖著換頁一樣，選取框先走，頁面跟著滑過去。
 function openView(view) {
   if (pageTurn?.landing?.view === view) return;
   // Going elsewhere before the page let go on has opened: it must not open, or change the address, after all.
   const back = cancelPageLanding();
   if (view === activeView) {
+    restoreAddress();
     if (!back) returnToTop();
     return;
   }
@@ -222,7 +243,7 @@ function openView(view) {
   showView(view, true);
 }
 
-// 已經在這一頁又按一次：滑回頂端。
+// 已經在這一頁又按一次，或是點標題：滑回頂端。
 function returnToTop() {
   window.scrollTo({ top: 0, behavior: reduceMotion.matches ? "instant" : "smooth" });
   activeView.heading.focus({ preventScroll: true });
@@ -238,7 +259,8 @@ for (const view of views) {
   view.link.addEventListener("click", (event) => navigate(event, view));
   view.mobileLink.addEventListener("click", (event) => navigate(event, view));
 }
-brand.addEventListener("click", (event) => navigate(event, homeView));
+// 標題不換頁。正在換頁時按的，算是要新的那一頁；它一打開就在最上面。
+brand.addEventListener("click", (event) => navigate(event, pageTurn?.landing?.view ?? activeView));
 
 // 瀏覽器的上一頁、下一頁。捲動位置自己管：交給瀏覽器的話，它會先把還沒換掉的這一頁捲走，畫面會跳一下。
 // 重新整理、從別的網站回來時才讓瀏覽器照舊捲回原位。
@@ -566,9 +588,8 @@ function followSprings(state) {
 // How far, in spring values, a frame may be from a straight line between its neighbours before it shows: a tenth
 // of a px for the lens and a quarter for the pages, which move further than their spring does.
 function lensTolerance({ span, length }) {
-  return {
-    position: 0.1, page: 0.25 * span / Math.max(pageTurn?.shift ?? span, span), size: 0.1 / lensGrow, stretch: 0.1 / length,
-  };
+  const travel = (pageTurn?.shift ?? 0) * (views.length - 1);
+  return { position: 0.1, page: 0.25 * span / Math.max(travel, span), size: 0.1 / lensGrow, stretch: 0.1 / length };
 }
 
 // Pressed or released: the whole way, of the lens and of the pages that turn along with it, is worked out now and
@@ -607,7 +628,7 @@ function noteTurn({ rhythm, span }, along, time) {
   const step = along - rhythm.furthest;
   if (step * rhythm.direction > 0) {
     rhythm.furthest = along;
-  } else if (Math.abs(step) > span / 4) {
+  } else if (Math.abs(step) > span / (views.length - 1) / 4) {
     Object.assign(rhythm, { furthest: along, direction: Math.sign(step), time, took: time - rhythm.time });
   }
 }
@@ -726,11 +747,13 @@ function endLens(state, time = null) {
   const { nav, drag } = state;
   if (!drag) return;
   const commit = time !== null && Boolean(state.rects);
-  // 輕輕一甩也能換頁，不必拖過一半：看會滑到哪裡，離哪一頁近就開哪一頁。
+  // 輕輕一甩也能換頁，不必拖過一半：看會滑到哪裡，離哪一頁近就開哪一頁。甩得再用力也只到旁邊那一頁。
   if (commit && drag.moved) {
     if (time - drag.trail.at(-1).time > flickWindow) drag.speed = 0;
     const flick = Math.abs(drag.speed) < flickSpeed ? 0 : drag.speed * flickReach;
-    markTarget(state, nearestPage(state, drag.position + flick));
+    const passed = (drag.position - state.rects[0][state.axis]) / state.span * (views.length - 1);
+    const target = nearestPage(state, drag.position + flick);
+    markTarget(state, Math.min(Math.max(target, Math.floor(passed)), Math.ceil(passed)));
   }
   state.drag = null;
   clearTimeout(state.relax);
@@ -753,6 +776,7 @@ function endLens(state, time = null) {
     }
   }
   restLens(state);
+  restoreAddress();
   // Sliding or quickly tapping away and back onto the open page leaves it as it was; a plain tap on it returns to
   // the top.
   if (commit && !drag.moved && !drag.back) returnToTop();

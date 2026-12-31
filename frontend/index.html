@@ -6,13 +6,16 @@
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#151515">
   <title>桌球發球機系統</title>
-  <link rel="stylesheet" href="/static/styles.css?v=180">
+  <link rel="stylesheet" href="/static/styles.css?v=190">
   <script src="/static/common.js?v=9" defer></script>
-  <script src="/static/motion.js?v=3" defer></script>
-  <script src="/static/report.js?v=7" defer></script>
-  <script src="/static/navigation.js?v=23" defer></script>
-  <script src="/static/prediction.js?v=13" defer></script>
-  <script src="/static/app.js?v=75" defer></script>
+  <script src="/static/motion.js?v=7" defer></script>
+  <script src="/static/report.js?v=8" defer></script>
+  <script src="/static/navigation.js?v=26" defer></script>
+  <script src="/static/court.js?v=2" defer></script>
+  <script src="/static/prediction.js?v=16" defer></script>
+  <script src="/static/table.js?v=1" defer></script>
+  <script src="/static/target.js?v=5" defer></script>
+  <script src="/static/app.js?v=79" defer></script>
 </head>
 <body>
   <div id="page-start" aria-hidden="true"></div>
@@ -26,10 +29,11 @@
           <span>正式模型</span>
           <strong id="model-state-text" role="status">確認中…</strong>
         </div>
-        <a class="brand" id="home-link" href="#training-view">桌球發球機系統</a>
+        <a class="brand" id="home-link" href="#top" aria-label="桌球發球機系統，回到這一頁的最上面">桌球發球機系統</a>
         <nav id="site-navigation" class="site-navigation" aria-label="頁面導覽">
           <a id="training-link" href="#training-view" aria-current="page">模型訓練</a>
           <a id="prediction-link" href="#prediction-view">落點預測</a>
+          <a id="target-link" href="#target-view">指定落點</a>
         </nav>
       </div>
     </header>
@@ -37,7 +41,10 @@
       <section class="workspace" id="training-view" aria-label="模型訓練">
         <!-- 只在系統 -->
         <section class="panel" id="training" aria-labelledby="training-heading">
-          <h2 id="training-heading" tabindex="-1">訓練資料</h2>
+          <div class="panel-head">
+            <h2 id="training-heading" tabindex="-1">訓練資料</h2>
+            <p class="field-help" id="train-done" role="status"></p>
+          </div>
           <div class="file-group">
             <h3 id="uploaded-files-heading">已保存的訓練檔案</h3>
             <ul class="file-list" id="uploaded-files" aria-labelledby="uploaded-files-heading" tabindex="0" hidden></ul>
@@ -46,7 +53,7 @@
             <button class="action-button action-button--secondary" id="clear-training-files" type="button" disabled>清除已上傳資料</button>
           </div>
           <form id="training-form">
-            <p class="field-help" id="training-file-help">只選新收集或改正過的 Excel：新的會和已保存的合併，改正過的會換掉舊的</p>
+            <p class="field-help" id="training-file-help">只選新的或改過的檔案，改過的會換掉舊的</p>
             <label class="file-picker" for="files">
               <span class="file-icon" aria-hidden="true"></span>
               <span class="file-copy">
@@ -150,7 +157,7 @@
                 </thead>
                 <tbody></tbody>
               </table>
-              <p class="report-meta" id="landing-heatmap-note">大字是球數，越亮越多；小字是用了幾組不同的發球參數。X 越大離網越遠，Y 越大越靠右（球員 A 視角）</p>
+              <p class="report-meta" id="landing-heatmap-note">大字是球數，越亮越多；小字是用了幾組不同的發球參數。X&nbsp;越大離網越遠，Y&nbsp;越大越靠右（球員&nbsp;A&nbsp;視角）</p>
             </figure>
             <p id="unobserved-cells" class="report-meta"></p>
             <p id="coverage-warning" class="note"></p>
@@ -197,7 +204,7 @@
                   <span class="axis-chart-track" aria-hidden="true"><span class="axis-chart-bar"></span></span>
                 </li>
                 <li class="validation-error-series" id="validation-baseline-error">
-                  <span>不用模型、全部猜平均位置，會差 <span class="validation-error-value"></span> 格</span>
+                  <span>不用模型、全部猜平均位置，會差 <span class="validation-error-value"></span>&nbsp;格</span>
                   <span class="axis-chart-track" aria-hidden="true"><span class="axis-chart-bar"></span></span>
                 </li>
               </ul>
@@ -237,7 +244,7 @@
             <section class="report-block" aria-labelledby="model-selection-heading">
               <header class="report-block-header">
                 <h3 id="model-selection-heading">最後選了哪個模型？</h3>
-                <p class="report-meta">分數是平均誤差（MSE），越低越準。「模型平均」是把其他模型的答案合起來平均，成績差不多時優先用它</p>
+                <p class="report-meta">分數是平均誤差（MSE），越低越準。「模型平均」&NoBreak;是把其他模型的答案<wbr>合起來平均，成績差不多時優先用它</p>
               </header>
               <div class="model-results" id="model-results">
                 <section class="model-result" data-axis="x" aria-labelledby="model-result-x-heading">
@@ -262,7 +269,7 @@
             <section class="report-block" aria-labelledby="fold-guide-heading">
               <header class="report-block-header">
                 <h3 id="fold-guide-heading">資料怎麼輪流驗證？</h3>
-                <p class="report-meta">資料分成 5 份，每輪拿 1 份當考卷、4 份當教材，輪完五輪</p>
+                <p class="report-meta">資料分成 5&nbsp;份，每輪拿 1&nbsp;份當考卷、4&nbsp;份當教材，輪完五輪</p>
               </header>
               <ol class="fold-rotation" id="fold-rotation" role="list"></ol>
               <details class="report-details">
@@ -303,11 +310,11 @@
             </div>
             <button class="action-button" id="predict-button" type="submit" disabled>預測落點</button>
           </form>
-          <div id="prediction-result" class="result-box" aria-live="polite" aria-atomic="true">
+          <div id="prediction-result" class="result-box answer-box" aria-live="polite" aria-atomic="true">
             <p class="result-label">預測結果</p>
-            <p class="prediction-answer">
-              <strong id="prediction-status">等待訓練迴歸模型</strong>
-              <span id="prediction-place"></span>
+            <p class="answer-line">
+              <strong id="prediction-status" class="answer-status">等待訓練迴歸模型</strong>
+              <span id="prediction-place" class="answer-place"></span>
             </p>
             <ul id="prediction-meters" class="validation-error-bars" role="list" hidden>
               <li class="validation-error-series" id="prediction-validity">
@@ -332,23 +339,23 @@
           </details>
         </section>
 
-        <section class="panel" id="prediction-heatmap" aria-labelledby="prediction-heatmap-heading">
+        <section class="panel court-panel" id="prediction-heatmap" aria-labelledby="prediction-heatmap-heading">
           <h2 id="prediction-heatmap-heading">預測落點熱圖</h2>
-          <figure class="result-box prediction-heatmap">
-            <div id="prediction-heatmap-grid" role="img"
+          <figure class="result-box court-frame">
+            <div class="court" id="prediction-court" role="img"
               aria-label="球員 A 視角的半張球桌，上方是球網，分成五乘五格。X 是前後，往下增加；Y 是左右，往右增加。左上是（1，1），右下是（5，5）。格子裡的數字是有效球落在那一格的機率。">
-              <span class="prediction-axis-name">前後</span>
-              <span class="prediction-net"><span>球網</span></span>
-              <span class="prediction-axis" id="prediction-axis-x"></span>
-              <span class="prediction-court" id="prediction-court">
-                <span class="prediction-ball" id="prediction-heatmap-marker" hidden></span>
+              <span class="court-axis-name">前後</span>
+              <span class="court-net"><span>球網</span></span>
+              <span class="court-axis court-axis--x"></span>
+              <span class="court-cells">
+                <span class="court-ball court-marker" hidden></span>
               </span>
-              <span class="prediction-axis-name">左右</span>
-              <span class="prediction-axis" id="prediction-axis-y"></span>
+              <span class="court-axis-name">左右</span>
+              <span class="court-axis court-axis--y"></span>
             </div>
-            <figcaption class="prediction-legend">
-              <span><span class="prediction-ball" aria-hidden="true"></span>預測落點</span>
-              <span>機率低<span class="prediction-ramp" aria-hidden="true"></span>高</span>
+            <figcaption class="court-legend">
+              <span><span class="court-ball" aria-hidden="true"></span>預測落點</span>
+              <span>機率低<span class="court-ramp" aria-hidden="true"></span>高</span>
               <span>空格不到 5%</span>
             </figcaption>
           </figure>
@@ -386,11 +393,119 @@
           </div>
         </section>
       </section>
+
+      <section class="workspace" id="target-view" aria-label="指定落點" hidden>
+        <section class="panel court-panel" id="target-cell" aria-labelledby="target-heading">
+          <div class="panel-head">
+            <h2 id="target-heading" tabindex="-1">選格子</h2>
+            <p class="field-help" id="cell-note"></p>
+          </div>
+          <div class="result-box court-frame">
+            <div class="court" id="target-court" role="group"
+              aria-label="球員 A 視角的半張球桌，上方是球網，分成五乘五格。用方向鍵移動，按 Enter 選定">
+              <span class="court-axis-name">前後</span>
+              <span class="court-net"><span>球網</span></span>
+              <span class="court-axis court-axis--x"></span>
+              <span class="court-cells">
+                <span class="court-ball court-marker" hidden></span>
+              </span>
+              <span class="court-axis-name">左右</span>
+              <span class="court-axis court-axis--y"></span>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel" id="target-ball" aria-labelledby="target-ball-heading">
+          <h2 id="target-ball-heading">選球種</h2>
+          <div class="ball-stage" id="ball-stage" data-mode="manual">
+            <details class="choice" id="ball-mode">
+              <summary aria-labelledby="target-ball-heading ball-mode-name"><span id="ball-mode-name">自己調整</span></summary>
+              <div class="choice-list" role="radiogroup" aria-labelledby="target-ball-heading">
+                <label><input type="radio" name="ball-mode" value="random" autocomplete="off">電腦隨機</label>
+                <label><input type="radio" name="ball-mode" value="manual" autocomplete="off" checked>自己調整</label>
+              </div>
+            </details>
+            <fieldset class="ball-pane" id="random-ball" aria-label="電腦隨機">
+              <dl class="result-box sheet drawn-ball" id="drawn-ball">
+                <div><dt class="result-label">球速</dt><dd id="drawn-speed">隨機</dd></div>
+                <div><dt class="result-label">旋球</dt><dd id="drawn-spin">隨機</dd></div>
+              </dl>
+              <button class="action-button" id="redraw-ball" type="button" disabled>再抽一次</button>
+            </fieldset>
+            <fieldset class="ball-pane" id="manual-ball" aria-label="自己調整">
+              <div class="result-box sheet knobs">
+                <div class="strength">
+                  <button class="step" type="button" value="-1" tabindex="-1" aria-label="強度減 1"></button>
+                  <p class="knob-value">
+                    <label for="ball-strength">強度</label> <span id="strength-number"></span>
+                    <strong id="strength-name"></strong>
+                  </p>
+                  <button class="step" type="button" value="1" tabindex="-1" aria-label="強度加 1"></button>
+                  <span class="slider-lane" id="strength-lane">
+                    <input id="ball-strength" type="range" min="1" max="99" value="40" autocomplete="off">
+                    <span class="nearest-mark" id="nearest-strength" aria-hidden="true" hidden></span>
+                  </span>
+                </div>
+                <div class="spin">
+                  <button class="step" type="button" value="-1" tabindex="-1" aria-label="旋球減 1"></button>
+                  <div class="dial" id="spin-dial">
+                    <input id="ball-spin" type="range" min="1" max="59" value="1" autocomplete="off">
+                    <span class="dial-rim"></span>
+                    <span class="dial-face" aria-hidden="true"><span>上</span><span>左</span><span>下</span><span>右</span></span>
+                    <p class="knob-value">
+                      <label for="ball-spin">旋球</label> <span id="spin-number"></span>
+                      <strong id="spin-name"></strong>
+                    </p>
+                    <span class="dial-arm" id="nearest-spin" aria-hidden="true" hidden><span class="nearest-mark"></span></span>
+                    <span class="dial-arm" id="dial-arm" aria-hidden="true"><span class="dial-ball"></span></span>
+                  </div>
+                  <button class="step" type="button" value="1" tabindex="-1" aria-label="旋球加 1"></button>
+                </div>
+              </div>
+              <button class="action-button" id="confirm-ball" type="button" disabled>確認球種</button>
+            </fieldset>
+          </div>
+        </section>
+
+        <section class="panel" id="target-answer" aria-labelledby="target-answer-heading">
+          <div class="panel-head">
+            <h2 id="target-answer-heading">發球參數</h2>
+            <p class="field-help" id="answer-note"></p>
+          </div>
+          <div class="result-box sheet is-empty" id="target-result" aria-live="polite" aria-atomic="true">
+            <p class="sheet-hint" id="target-status">等待訓練迴歸模型</p>
+            <dl class="given">
+              <div><dt class="result-label">強度</dt><dd data-given="strength"></dd></div>
+              <div><dt class="result-label">旋球</dt><dd data-given="spin"></dd></div>
+              <div><dt class="result-label">仰角</dt><dd data-given="angle"></dd></div>
+              <div><dt class="result-label">左右</dt><dd data-given="position"></dd></div>
+            </dl>
+            <div class="hit-chance">
+              <p class="hit-line"><span class="result-label">命中機會（模型估）</span><strong data-given="chance"></strong></p>
+              <span class="axis-chart-track" aria-hidden="true"><span class="axis-chart-bar"></span></span>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel" id="target-filter" aria-labelledby="target-filter-heading">
+          <div class="panel-head">
+            <h2 id="target-filter-heading">篩選</h2>
+            <p class="field-help">剩下幾組參數</p>
+          </div>
+          <ol class="result-box sheet filter-steps" id="filter-steps" role="list">
+            <li><span>全部組合</span><strong></strong></li>
+            <li><span>打得中這格</span><strong></strong></li>
+            <li><span>也符合球種</span><strong></strong></li>
+            <li><span id="filter-result">最準的</span><strong></strong></li>
+          </ol>
+        </section>
+      </section>
     </main>
   </div>
   <nav id="bottom-navigation" class="site-navigation bottom-navigation" aria-label="頁面導覽">
     <a id="mobile-training-link" href="#training-view" aria-current="page">模型訓練</a>
     <a id="mobile-prediction-link" href="#prediction-view">落點預測</a>
+    <a id="mobile-target-link" href="#target-view">指定落點</a>
   </nav>
   <div id="page-end" aria-hidden="true"></div>
 </body>

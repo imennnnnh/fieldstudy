@@ -17,14 +17,20 @@ ROOT = Path(__file__).resolve().parent.parent
 FRONTEND = ROOT / "frontend"
 SITE_DATA = ROOT / "site" / "data"
 # 網站只會有這些檔案，其他一律不上傳。
-STATIC_FILES = ("styles.css", "common.js", "motion.js", "report.js", "navigation.js", "prediction.js", "site.js")
-DATA_FILES = ("predictions.json", "predictions.bin")
+STATIC_FILES = (
+    "styles.css", "common.js", "motion.js", "report.js", "navigation.js", "court.js", "prediction.js", "table.js",
+    "target.js", "site.js",
+)
+DATA_FILES = ("predictions.json", "predictions.bin", "targets.bin")
 # 答案表裡每組參數佔三個位元組，是三個答案合成的一個數字（見 site_table.py 的 encode()）：
 # 落點 X、Y 是 1.00～5.00 格，各有 401 種；有效球機率是 0～100%，沒有這個模型時記成 101。
 ANSWER_BYTES = 3
 AXIS_STEPS = 401
 NO_PROBABILITY = 101
 ANSWER_LIMIT = AXIS_STEPS ** 2 * (NO_PROBABILITY + 1)
+# 「指定落點」的表是 25 格各一段，每種球佔五個位元組，中間三個就是上面的答案（見 encode_targets()）。
+TARGET_CELLS = 25
+TARGET_BYTES = 5
 
 # 網頁裡標示「只在系統」的段落，訪客看不到。
 SYSTEM_ONLY = re.compile(r"[ \t]*<!-- 只在系統 -->.*?<!-- /只在系統 -->[ \t]*\r?\n", re.DOTALL)
@@ -37,7 +43,7 @@ POLICY = (
 HEAD = f"""<meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="{POLICY}">
   <meta name="referrer" content="no-referrer">
-  <meta name="description" content="輸入桌球發球機的四個設定，預測球會落在桌上哪一格。">
+  <meta name="description" content="輸入桌球發球機的四個設定，預測球會落在桌上哪一格；也可以選好格子，反過來找出設定。">
   <link rel="preload" id="site-data" href="data/predictions.json?v=VERSION" as="fetch" crossorigin>"""
 REPLACEMENTS = (
     ('<meta charset="utf-8">', HEAD),
@@ -46,7 +52,6 @@ REPLACEMENTS = (
     ('"/static/', '"static/'),
     # 訪客一進來先看到落點預測；另一頁只剩成績可看。
     ("<body>", '<body data-home="prediction-view">'),
-    ('id="home-link" href="#training-view"', 'id="home-link" href="#prediction-view"'),
     ("模型訓練", "模型成績"),
     ("等待訓練迴歸模型", "資料載入中…"),
 )
@@ -70,17 +75,29 @@ def public_page():
     return page.replace("VERSION", fingerprint(SITE_DATA / "predictions.json")[:12])
 
 
+def possible_answers(high, middle, low):
+    """三個答案都合理時，合成的數字一定小於 ANSWER_LIMIT。三個位元組由高位比到低位，就等於比整個數字。"""
+    return max(zip(high, middle, low)) < tuple(ANSWER_LIMIT.to_bytes(ANSWER_BYTES, "big"))
+
+
 def check_table(directory):
-    """答案表壞掉、不完整，或兩個檔案不是同一次算出來的，就停下來；GitHub 會繼續用原本的網站。"""
+    """答案表壞掉、不完整，或幾個檔案不是同一次算出來的，就停下來；GitHub 會繼續用原本的網站。"""
     info = json.loads((directory / "predictions.json").read_text(encoding="utf-8"))
-    table = directory / "predictions.bin"
-    if fingerprint(table) != info.get("table_sha256"):
-        raise ValueError("predictions.bin 和 predictions.json 不是同一次算出來的，請重新計算答案表。")
-    numbers = table.read_bytes()
-    if len(numbers) != ANSWER_BYTES * prod(info["sizes"]):
+    for name, key in (("predictions.bin", "table_sha256"), ("targets.bin", "targets_sha256")):
+        if fingerprint(directory / name) != info.get(key):
+            raise ValueError(f"{name} 和 predictions.json 不是同一次算出來的，請重新計算答案表。")
+    numbers = (directory / "predictions.bin").read_bytes()
+    targets = (directory / "targets.bin").read_bytes()
+    aims, balls = prod(info["sizes"][:2]), prod(info["sizes"][2:])
+    # 沒有每格機率的模型挑不出最準的一組，「指定落點」的表就是空的。
+    expected = TARGET_CELLS * TARGET_BYTES * balls if info["chances"] else 0
+    if (len(numbers), len(targets)) != (ANSWER_BYTES * aims * balls, expected):
         raise ValueError("答案表的大小不對，請重新計算答案表。")
-    # 三個答案都合理時，合成的數字一定小於 ANSWER_LIMIT。三個位元組由高位比到低位，就等於比整個數字。
-    if max(zip(numbers[0::3], numbers[1::3], numbers[2::3])) >= tuple(ANSWER_LIMIT.to_bytes(ANSWER_BYTES, "big")):
+    possible = possible_answers(*(numbers[place::ANSWER_BYTES] for place in range(ANSWER_BYTES)))
+    if targets:
+        best, high, middle, low, hits = (targets[place::TARGET_BYTES] for place in range(TARGET_BYTES))
+        possible = possible and possible_answers(high, middle, low) and max(best) < aims and max(hits) <= aims
+    if not possible:
         raise ValueError("答案表裡有不可能的數字，請重新計算答案表。")
 
 
