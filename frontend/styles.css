@@ -1,10 +1,43 @@
-/* ---- 共用設定：顏色、字級、間距、動畫曲線 ---- */
+/*
+   全站的樣式
+
+   目錄
+      1. 共用設定：顏色、字級、間距、動畫
+      2. 基本樣式
+      3. 整體骨架與頁首
+      4. 導覽列與滑動鏡片
+      5. 正式模型狀態
+      6. 版面與面板
+      7. 表單與輸入欄
+      8. 選檔區
+      9. 按鈕
+     10. 訊息與進度條
+     11. 預測結果
+     12. 預測落點熱圖
+     13. 指定落點
+     14. 報表共用版面
+     15. 模型成績與五折輪流圖
+     16. 誤差比較長條
+     17. 訓練資料的球數
+     18. 各軸分布圖
+     19. 提醒與表格
+     20. 落點表
+     21. 相關係數圖
+     22. 內框共用的邊框
+     23. 依螢幕寬度調整
+     24. 跟不上的手機
+     25. 依系統的輔助設定調整
+*/
+
+/* ==================================================
+   共用設定：顏色、字級、間距、動畫
+   ================================================== */
 
 :root {
   color-scheme: dark;
   font: 100%/1.6 Inter, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
   font-optical-sizing: auto;
-  /* 兩頁同一套：面板是灰的，裡面放內容的框一律深黑底配亮字；只有能按的東西才比面板亮。 */
+
   --page: #151515;
   --control: var(--page);
   --surface: #202020;
@@ -21,7 +54,6 @@
   --selection: #555555;
   --rim-highlight: #b8b8b8;
   --rim-mid: #818181;
-  /* 圖表只用兩階灰：主要數據亮、對照組（基準線、負相關）暗一階。 */
   --chart-primary: var(--accent);
   --chart-secondary: #9a9a9a;
   --chart-track: var(--surface-card);
@@ -32,16 +64,20 @@
   --ready: #85dfac;
   --notice-text: #f4d29c;
   --notice-bg: #352a20;
+
   --panel-border-width: 2px;
-  --panel-shadow: inset 0 -1px 0 var(--control), 0 3px 6px rgb(0 0 0 / 52%), 0 13px 24px -12px rgb(0 0 0 / 88%);
-  /* 捲動時工具列透 66%；停在頁首時再疊一層，合起來是 76%。只淡入淡出疊的那層，不必每一幀重畫。 */
+  --panel-shadow:
+    inset 0 -1px 0 var(--control),
+    0 3px 6px rgb(0 0 0 / 52%),
+    0 13px 24px -12px rgb(0 0 0 / 88%);
+
   --toolbar-tint: color-mix(in srgb, var(--surface) 66%, transparent);
   --toolbar-tint-top: color-mix(in srgb, var(--surface) 29.4%, transparent);
-  /* Page switchers: labels, the selected label (also inside the lens) and the block under it. */
   --nav-label: var(--muted);
   --nav-selected: var(--accent);
   --nav-well: var(--surface-card);
   --toolbar-blur: blur(8px);
+
   --frame-width: 2px;
   --gutter: clamp(1rem, 4vw, 3rem);
   --gap: clamp(1.5rem, 3vw, 2.25rem);
@@ -49,25 +85,17 @@
   --content-gap: 0.875rem;
   --label-gap: 0.625rem;
   --text-gap: 0.375rem;
-  /* 間距規則，由大到小，越有關係的東西靠越近：大面板之間用 --gap；面板裡的大區塊之間用 --block-gap；
-     區塊裡的框與框、段與段用 --content-gap；小標題和它的內容、說明和它解釋的東西用 --label-gap；
-     標題和緊接的說明用 --text-gap。 */
-  /* 留白規則：同一層的標題、說明和框，左右都切齊同一條線，框不會比字凸出去。
-     --panel-padding 是面板的字和框離面板邊多遠；--frame-inset 是面板裡每一個框的內容離框線多遠。
-     覺得太貼邊或太空，只要改這兩個。 */
   --panel-padding: clamp(1.125rem, 0.5rem + 1.9vw, 2rem);
   --frame-inset: clamp(1rem, 0.25rem + 1.7vw, 1.25rem);
   --card-padding: var(--frame-inset);
   --tile-padding: 1rem var(--frame-inset);
-  /* 圓角規則：緊貼著的兩層（選檔區和加號、下拉選單和選項），外圈圓角 = 內圈圓角 + 間距 + 框線，內外兩條弧才會平行。
-     面板和裡面的框隔得比圓角還遠，兩條弧看不出關係，所以由外到內各訂一個、越裡面越小。
-     --radius-control 是「目前這一層」的圓角：直接放在面板裡是 --radius-card，放進報表區塊裡是 --radius-inner。 */
+
   --radius-bar: 0.125rem;
   --radius-inner: 0.25rem;
   --radius-card: 0.875rem;
   --radius: 1.625rem;
   --radius-control: var(--radius-card);
-  /* 字級與字重：全站只用這幾階。 */
+
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
   --text-md: 0.9375rem;
@@ -76,10 +104,11 @@
   --text-xl: clamp(1.1875rem, 2.3vw, 1.375rem);
   --text-display: clamp(1.25rem, 2.4vw, 1.5rem);
   --text-hero: clamp(2.25rem, 5vw, 2.75rem);
+
   --weight-medium: 500;
   --weight-semibold: 600;
   --weight-bold: 700;
-  /* 動作曲線：位移與縮放在支援 linear() 的瀏覽器改用下方的彈簧。 */
+
   --motion-press: 45ms;
   --motion-effects-fast: 150ms;
   --motion-effects-default: 200ms;
@@ -90,7 +119,9 @@
   --motion-color: var(--motion-effects-fast) var(--motion-ease-effects-fast);
   --press-release: var(--motion-effects-default) var(--motion-ease-effects);
   --motion-spatial: var(--motion-spatial-fast) var(--motion-ease-spatial);
+
   --bottom-fade-height: clamp(2.25rem, 6vh, 3.5rem);
+
   background: var(--page);
   color: var(--text);
   scrollbar-gutter: stable;
@@ -98,44 +129,100 @@
   scroll-padding-bottom: var(--bottom-fade-height);
 }
 
-/* 面板的亮邊由上往下變暗，到 --rim-end 為止。平常是整個框的高度；展開一段之後 motion.js 會記住收起來時的高度，
-   框變長，兩側的亮邊也不會跟著變。 */
-:root, .panel {
+:root,
+.panel {
   --rim-end: 100%;
-  --panel-rim: linear-gradient(to bottom, var(--rim-highlight), var(--rim-mid) 0.8rem, var(--line) 2.6rem, var(--surface-quiet) var(--rim-end));
-  --panel-background: linear-gradient(var(--surface), var(--surface)) padding-box, var(--panel-rim) border-box;
+  --panel-rim: linear-gradient(
+    to bottom,
+    var(--rim-highlight),
+    var(--rim-mid) 0.8rem,
+    var(--line) 2.6rem,
+    var(--surface-quiet) var(--rim-end)
+  );
+  --panel-background:
+    linear-gradient(var(--surface), var(--surface)) padding-box,
+    var(--panel-rim) border-box;
 }
 
-/* 蘋果式彈簧（response 0.32 秒、damping 0.9）取樣成曲線：起步柔、收尾緩，幾乎不回彈。 */
 @supports (transition-timing-function: linear(0, 1)) {
   :root {
     --motion-spatial-fast: 450ms;
-    --motion-ease-spatial: linear(0, 0.0506 4%, 0.1642 8%, 0.3008 12%, 0.437 16%, 0.5606 20%, 0.6896 25%, 0.789 30%,
-      0.8618 35%, 0.913 40%, 0.953 46%, 0.9767 52%, 0.9928 60%, 1 70%, 1.0015 82%, 1);
+    --motion-ease-spatial: linear(
+      0,
+      0.0506 4%,
+      0.1642 8%,
+      0.3008 12%,
+      0.437 16%,
+      0.5606 20%,
+      0.6896 25%,
+      0.789 30%,
+      0.8618 35%,
+      0.913 40%,
+      0.953 46%,
+      0.9767 52%,
+      0.9928 60%,
+      1 70%,
+      1.0015 82%,
+      1
+    );
   }
 }
 
-/* ---- 基本樣式 ---- */
+/* ==================================================
+   基本樣式
+   ================================================== */
 
-*, *::before, *::after { box-sizing: border-box; }
-[hidden] { display: none !important; }
-/* 手機點下去時不要蓋上瀏覽器的藍色方塊，按下的樣子各自寫在 :active。 */
-body { margin: 0; -webkit-tap-highlight-color: transparent; }
-p, h2, h3 { margin: 0; }
-p:empty { display: none; }
-/* 一句話只在標點和空格的地方換行，每一行差不多長：不會把詞拆開，也不會剩一個字掉到最後一行。 */
-p, li, dt, #suspect-count { overflow-wrap: anywhere; word-break: keep-all; text-wrap: balance; }
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
 
-::selection { background-color: var(--selection); color: var(--text); }
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+p,
+h2,
+h3 {
+  margin: 0;
+}
+
+p:empty {
+  display: none;
+}
+
+p,
+li,
+dt,
+#suspect-count {
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  text-wrap: balance;
+}
+
+::selection {
+  background-color: var(--selection);
+  color: var(--text);
+}
 
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
-/* 換頁後焦點放到新頁的標題，讓報讀軟體從那裡念起；標題不能按，不必畫框。 */
-[tabindex="-1"]:focus-visible { outline: none; }
 
-/* ---- 整體骨架與頁首 ---- */
+[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
+/* ==================================================
+   整體骨架與頁首
+   ================================================== */
 
 .shell {
   width: min(71rem, 100% - var(--gutter) * 2);
@@ -150,9 +237,14 @@ p, li, dt, #suspect-count { overflow-wrap: anywhere; word-break: keep-all; text-
   margin-block-start: clamp(0.75rem, 2.5vw, 1.5rem);
 }
 
-.site-header::before, body::after { content: ""; }
+.site-header::before,
+body::after {
+  content: "";
+}
 
-.site-header::before, main::before, body::after {
+.site-header::before,
+main::before,
+body::after {
   inset-inline: 0;
   pointer-events: none;
   opacity: 0;
@@ -160,7 +252,9 @@ p, li, dt, #suspect-count { overflow-wrap: anywhere; word-break: keep-all; text-
 }
 
 @supports (backdrop-filter: blur(6px)) {
-  .site-header::before, main::before, body::after {
+  .site-header::before,
+  main::before,
+  body::after {
     background: color-mix(in srgb, var(--page) 20%, transparent);
     backdrop-filter: blur(6px);
     mask-image: linear-gradient(var(--scroll-fade-direction, to top), transparent, #000 82%);
@@ -190,26 +284,42 @@ body::after {
   block-size: var(--bottom-fade-height);
 }
 
-#page-start, #header-collapse-threshold {
+#page-start,
+#header-collapse-threshold {
   position: absolute;
   inset: 0 auto auto 0;
   inline-size: 1px;
   pointer-events: none;
 }
 
-#page-start { block-size: 8px; }
-#header-collapse-threshold { block-size: 28px; }
+#page-start {
+  block-size: 8px;
+}
 
-#page-end { block-size: 1px; }
+#header-collapse-threshold {
+  block-size: 28px;
+}
 
-.site-header.is-scrolled::before, body.can-scroll-down::after { opacity: 1; }
+#page-end {
+  block-size: 1px;
+}
 
-.header-inner, .header-plate, .panel, .bottom-navigation {
+.site-header.is-scrolled::before,
+body.can-scroll-down::after {
+  opacity: 1;
+}
+
+.header-inner,
+.header-plate,
+.panel,
+.bottom-navigation {
   border: var(--panel-border-width) solid transparent;
   border-radius: var(--radius);
 }
 
-.header-plate, .panel, .bottom-navigation {
+.header-plate,
+.panel,
+.bottom-navigation {
   background: var(--panel-background);
   box-shadow: var(--panel-shadow);
 }
@@ -226,8 +336,6 @@ body::after {
   padding: 0.5rem clamp(0.65rem, 2vw, 1.2rem);
 }
 
-/* The header's glass is a layer of its own, so it can change size without laying the text out again.
-   Changing size, the old plate and the new one stretch over each other while one fades into the other. */
 .header-plate {
   position: absolute;
   z-index: -1;
@@ -235,15 +343,21 @@ body::after {
   transform-origin: 50% 0;
 }
 
-.header-plate--old { inset-inline: auto; inset-block-end: auto; opacity: 0; }
+.header-plate--old {
+  inset-inline: auto;
+  inset-block-end: auto;
+  opacity: 0;
+}
 
 @supports (backdrop-filter: blur(8px)) and (mask-composite: exclude) {
-  .header-plate, .bottom-navigation {
+  .header-plate,
+  .bottom-navigation {
     background: var(--toolbar-tint) padding-box;
     backdrop-filter: var(--toolbar-blur);
   }
 
-  .header-plate::before, .bottom-navigation::before {
+  .header-plate::before,
+  .bottom-navigation::before {
     content: "";
     position: absolute;
     z-index: -1;
@@ -254,12 +368,17 @@ body::after {
     pointer-events: none;
   }
 
-  .bottom-navigation::before { border-radius: inherit; }
+  .bottom-navigation::before {
+    border-radius: inherit;
+  }
 
   .site-header.is-scrolled .header-plate::before,
-  .bottom-navigation.is-scrolled::before { opacity: 0; }
+  .bottom-navigation.is-scrolled::before {
+    opacity: 0;
+  }
 
-  .header-plate::after, .bottom-navigation::after {
+  .header-plate::after,
+  .bottom-navigation::after {
     content: "";
     position: absolute;
     inset: calc(-1 * var(--panel-border-width));
@@ -288,10 +407,13 @@ body::after {
   text-wrap: balance;
   transition: opacity var(--press-release);
 }
-.brand:active { opacity: 0.7; transition-duration: var(--motion-press); }
+
+.brand:active {
+  opacity: 0.7;
+  transition-duration: var(--motion-press);
+}
 
 main {
-  /* 裡面的 cqi 都以頁面的寬度為準。 */
   container-type: inline-size;
   position: relative;
   min-inline-size: 0;
@@ -299,8 +421,6 @@ main {
   padding-block: var(--gap) var(--page-end);
 }
 
-/* A page that isn't open: nothing in it is drawn, reachable or read out, but the browser keeps it laid out
-   at its usual width, so it is there at once when it opens. Elsewhere [hidden] simply takes it away. */
 @supports (content-visibility: hidden) {
   .workspace[hidden] {
     display: grid !important;
@@ -308,28 +428,26 @@ main {
     position: absolute;
     inset: 0 0 auto;
   }
-  /* Not its turn yet, see prepareHiddenPage() in navigation.js. */
-  .workspace[hidden] .is-in-line { content-visibility: hidden; }
+
+  .workspace[hidden] .is-in-line {
+    content-visibility: hidden;
+  }
 }
 
-/* The box of a page that isn't open lies over the open one and must not catch its clicks. Set for good on
-   every page, not just while it is hidden: all that is in a page inherits this, and working that out again each
-   time the pages change takes longer than a frame. */
-.workspace { pointer-events: none; }
-.workspace > * { pointer-events: auto; }
+.workspace > * {
+  pointer-events: auto;
+}
 
-/* While the pages turn along with the navigation lens, all of them are there: one in its usual place, the others
-   beside it at the top that navigation.js gives them. None gets a z-index, so a later page covers an earlier one
-   whichever of them is open. */
-main.is-turning > .workspace { will-change: translate, transform, opacity; }
-.workspace.is-beside { position: absolute; inset-inline: 0; }
+main.is-turning > .workspace {
+  will-change: translate, transform, opacity;
+}
+
+.workspace.is-beside {
+  position: absolute;
+  inset-inline: 0;
+}
+
 @media (min-width: 46rem) {
-  /* Here each page lies below the one before. The upper one goes on behind the lower one, which therefore brings
-     its own piece of background: a soft edge above it, and a whole screen below it in case it is a short page.
-     The soft edge ends just off the top of the screen when the page has arrived, so nothing of the page above
-     is left there to vanish all at once.
-     main reaches to the top of the screen and is at least as tall, and cuts off the rest, so the scrollbar
-     stays as it is. */
   main.is-turning {
     min-block-size: calc(100dvh - 1px);
     margin: calc(-1 * var(--gap)) calc(-1 * var(--gap)) 0;
@@ -337,7 +455,11 @@ main.is-turning > .workspace { will-change: translate, transform, opacity; }
     padding-inline: var(--gap);
     overflow: clip;
   }
-  .workspace.is-beside { inset-inline: var(--gap); }
+
+  .workspace.is-beside {
+    inset-inline: var(--gap);
+  }
+
   main.is-turning > .workspace + .workspace::before {
     content: "";
     position: absolute;
@@ -346,13 +468,22 @@ main.is-turning > .workspace { will-change: translate, transform, opacity; }
     background: linear-gradient(transparent, var(--page) calc(4.5rem - var(--gap)));
   }
 }
+
 @media (width < 46rem) {
-  /* Here they slide sideways: main reaches to the edges of the screen and cuts them off there. */
-  main.is-turning { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); overflow-x: clip; }
-  .workspace.is-beside { inset-inline: var(--gutter); }
+  main.is-turning {
+    margin-inline: calc(-1 * var(--gutter));
+    padding-inline: var(--gutter);
+    overflow-x: clip;
+  }
+
+  .workspace.is-beside {
+    inset-inline: var(--gutter);
+  }
 }
 
-/* ---- 導覽列與滑動鏡片 ---- */
+/* ==================================================
+   導覽列與滑動鏡片
+   ================================================== */
 
 .site-navigation {
   --nav-inset: 0px;
@@ -363,7 +494,8 @@ main.is-turning > .workspace { will-change: translate, transform, opacity; }
   gap: var(--nav-gap);
 }
 
-.site-navigation a, .site-navigation .nav-lens-copy {
+.site-navigation a,
+.site-navigation .nav-lens-copy {
   position: relative;
   z-index: 1;
   display: flex;
@@ -378,23 +510,18 @@ main.is-turning > .workspace { will-change: translate, transform, opacity; }
 }
 
 @media (hover: hover) {
-  .site-navigation a:hover { background-color: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); }
+  .site-navigation a:hover {
+    background-color: color-mix(in srgb, var(--text) 6%, transparent);
+    color: var(--text);
+  }
 }
+
 .site-navigation a[aria-current="page"] {
   background-color: var(--nav-well);
   box-shadow: inset 0 0 0 var(--frame-width) var(--control-line);
   color: var(--accent);
 }
 
-/*
- * Liquid glass selection, built by navigation.js (after Glisse, github.com/0kzh/glisse). At rest a dark
- * well marks the current page. Held, the selection lifts into a clear lens that follows the pointer: a
- * cutout copy with a lens-shaped hole takes the place of the real labels, and the lens shows its own copy
- * of them in the selected colour through an SVG filter that magnifies, splits into colour and frosts them
- * at its rim. navigation.js moves these layers with transform and opacity alone, all from the same
- * springs, so they move as one and nothing here is repainted on the way. Without navigation.js, the
- * link itself marks the page instead, see above.
- */
 .site-navigation.has-lens {
   touch-action: none;
   -webkit-user-select: none;
@@ -402,25 +529,41 @@ main.is-turning > .workspace { will-change: translate, transform, opacity; }
   -webkit-touch-callout: none;
 }
 
-.site-navigation.has-lens a { -webkit-user-drag: none; color: var(--nav-label); }
-@media (hover: hover) {
-  .site-navigation.has-lens:not(.is-pressed) a:not([aria-current]):hover { color: var(--text); }
+.site-navigation.has-lens a {
+  -webkit-user-drag: none;
+  color: var(--nav-label);
 }
-.site-navigation.has-lens a[aria-current="page"] { box-shadow: none; color: var(--nav-selected); }
-/* Held, the lens carries the selected colour; the labels outside it all read alike. */
-.site-navigation.is-pressed a[aria-current="page"] { color: var(--nav-label); }
-/* The open page's own hover tint would show up as a second, smaller pill inside the lens. */
-.site-navigation.has-lens :is(a:active, a[aria-current="page"]), .site-navigation.is-pressed a { background-color: transparent; }
 
-/* --lens-x and --lens-y: the middle of the first label, where all of these start from. */
-.nav-well, .nav-lens, .nav-cutout, .nav-glass {
+@media (hover: hover) {
+  .site-navigation.has-lens:not(.is-pressed) a:not([aria-current]):hover {
+    color: var(--text);
+  }
+}
+
+.site-navigation.has-lens a[aria-current="page"] {
+  box-shadow: none;
+  color: var(--nav-selected);
+}
+
+.site-navigation.is-pressed a[aria-current="page"] {
+  color: var(--nav-label);
+}
+
+.site-navigation.has-lens :is(a:active, a[aria-current="page"]),
+.site-navigation.is-pressed a {
+  background-color: transparent;
+}
+
+.nav-well,
+.nav-lens,
+.nav-cutout,
+.nav-glass {
   --held-w: calc(var(--lens-w, 0px) * var(--lift-x, 1));
   --held-h: calc(var(--lens-h, 0px) * var(--lift-y, 1));
   position: absolute;
   pointer-events: none;
 }
 
-/* The resting selection. It moves, grows and shrinks together with the lens, so the two always share one outline. */
 .nav-well {
   z-index: 0;
   inset-block-start: calc(var(--lens-y, 0px) - var(--lens-h, 0px) / 2);
@@ -431,8 +574,8 @@ main.is-turning > .workspace { will-change: translate, transform, opacity; }
   background-color: var(--nav-well);
 }
 
-/* Laid out at the size it has while held, and scaled down from there, so it is sharpest when it is seen. */
-.nav-lens, .nav-glass {
+.nav-lens,
+.nav-glass {
   z-index: 2;
   inset-block-start: calc(var(--lens-y, 0px) - var(--held-h) / 2);
   inset-inline-start: calc(var(--lens-x, 0px) - var(--held-w) / 2);
@@ -442,14 +585,13 @@ main.is-turning > .workspace { will-change: translate, transform, opacity; }
   border-radius: 999px;
 }
 
-/* The light, rim and shadow of the lens, apart from the labels in it, so they can fade while the labels stay. */
 .nav-glass {
   background: rgb(255 255 255 / 2%);
-  box-shadow: 0 calc(6px * var(--lift-y, 1)) calc(8px * (var(--lift-x, 1) + var(--lift-y, 1)))
+  box-shadow:
+    0 calc(6px * var(--lift-y, 1)) calc(8px * (var(--lift-x, 1) + var(--lift-y, 1)))
     calc(-2px * (var(--lift-x, 1) + var(--lift-y, 1))) rgb(0 0 0 / 45%);
 }
 
-/* The labels outside the lens: the same labels with a hole where the lens is. */
 .nav-cutout {
   z-index: 1;
   inset-block-start: calc(var(--lens-y, 0px) - var(--cutout-y, 0px));
@@ -463,32 +605,53 @@ main.is-turning > .workspace { will-change: translate, transform, opacity; }
   mask-composite: exclude;
 }
 
-.nav-lens, .nav-cutout, .nav-glass { visibility: hidden; }
-.site-navigation.is-lensing :is(.nav-lens, .nav-cutout, .nav-glass) { visibility: visible; }
-/* No transition either: nobody sees it, and it would keep the page busy while the compositor moves the lens. */
-.site-navigation.is-lensing a { opacity: 0; transition: none; }
+.nav-lens,
+.nav-cutout,
+.nav-glass {
+  visibility: hidden;
+}
 
-/* Only while the lens is up, so the bars cost no extra layers the rest of the time. */
-.site-navigation.is-lensing :is(.nav-well, .nav-lens, .nav-cutout, .nav-glass) { will-change: transform, opacity; }
-.site-navigation.is-lensing :is(.nav-lens-row, .nav-lens-glare) { will-change: transform; }
+.site-navigation.is-lensing :is(.nav-lens, .nav-cutout, .nav-glass) {
+  visibility: visible;
+}
 
-/* 排練第一次換頁（見 navigation.js 的 rehearsePageTurn）：真的字和選取框照舊，玻璃框淡到看不出來，但瀏覽器照樣會畫。 */
-.site-navigation.is-rehearsing a { opacity: 1; }
-.site-navigation.is-rehearsing .nav-well { will-change: auto; }
-.site-navigation.is-rehearsing :is(.nav-lens, .nav-cutout, .nav-glass) { opacity: 0.01 !important; }
+.site-navigation.is-lensing a {
+  opacity: 0;
+  transition: none;
+}
 
-/* Light gathered under the pointer: twice the lens's size, so it covers the lens wherever the pointer is. */
+.site-navigation.is-lensing :is(.nav-well, .nav-lens, .nav-cutout, .nav-glass) {
+  will-change: transform, opacity;
+}
+
+.site-navigation.is-lensing :is(.nav-lens-row, .nav-lens-glare) {
+  will-change: transform;
+}
+
+.site-navigation.is-rehearsing a {
+  opacity: 1;
+}
+
+.site-navigation.is-rehearsing .nav-well {
+  will-change: auto;
+}
+
+.site-navigation.is-rehearsing :is(.nav-lens, .nav-cutout, .nav-glass) {
+  opacity: 0.01 !important;
+}
+
 .nav-lens-glare {
   position: absolute;
   z-index: 1;
   inset: -50%;
-  background: radial-gradient(calc(var(--lens-glare, 0px) * var(--lift-x, 1)) calc(var(--lens-glare, 0px) * var(--lift-y, 1)) at center,
-    rgb(255 255 255 / 4%), transparent);
+  background: radial-gradient(
+    calc(var(--lens-glare, 0px) * var(--lift-x, 1)) calc(var(--lens-glare, 0px) * var(--lift-y, 1))
+    at center,
+    rgb(255 255 255 / 4%),
+    transparent
+  );
 }
 
-/* A rim as thick as the bar's own border, brightest where light catches the top-left and bottom-right.
-   It is drawn at the resting size and scaled up, so its light falls on the same spots; its corners and
-   its width are divided back by that scale to come out round and even on screen. */
 .nav-glass::after {
   content: "";
   position: absolute;
@@ -496,25 +659,32 @@ main.is-turning > .workspace { will-change: translate, transform, opacity; }
   inset: 0 auto auto 0;
   inline-size: var(--lens-w, 0px);
   block-size: var(--lens-h, 0px);
-  padding: calc(var(--panel-border-width) / var(--lift-y, 1)) calc(var(--panel-border-width) / var(--lift-x, 1));
-  border-radius: calc(var(--lens-round, 0px) / var(--lift-x, 1)) / calc(var(--lens-round, 0px) / var(--lift-y, 1));
+  padding:
+    calc(var(--panel-border-width) / var(--lift-y, 1))
+    calc(var(--panel-border-width) / var(--lift-x, 1));
+  border-radius:
+    calc(var(--lens-round, 0px) / var(--lift-x, 1)) /
+    calc(var(--lens-round, 0px) / var(--lift-y, 1));
   transform: scale(var(--lift-x, 1), var(--lift-y, 1));
   transform-origin: 0 0;
-  background: conic-gradient(rgb(255 255 255 / 32%), rgb(255 255 255 / 16%) 12.5%, rgb(255 255 255 / 62%) 37.5%,
-    rgb(255 255 255 / 16%) 62.5%, rgb(255 255 255 / 62%) 87.5%, rgb(255 255 255 / 32%));
+  background: conic-gradient(
+    rgb(255 255 255 / 32%),
+    rgb(255 255 255 / 16%) 12.5%,
+    rgb(255 255 255 / 62%) 37.5%,
+    rgb(255 255 255 / 16%) 62.5%,
+    rgb(255 255 255 / 62%) 87.5%,
+    rgb(255 255 255 / 32%)
+  );
   mask: linear-gradient(#000, #000) content-box, linear-gradient(#000, #000);
   mask-composite: exclude;
 }
 
-/* Not clipped itself (the lens clips it), so the filter's blur can reach past the edge. */
 .nav-lens-view {
   position: absolute;
   inset: 0;
   filter: var(--lens-filter, none);
 }
 
-/* A point in the middle of its layer that undoes the layer's movement and scale, so the copied labels
-   keep their size and line up with the real ones. */
 .nav-lens-row {
   position: absolute;
   inset: 50% auto auto 50%;
@@ -528,8 +698,14 @@ main.is-turning > .workspace { will-change: translate, transform, opacity; }
   color: var(--nav-label);
   transition: none;
 }
-.site-navigation .nav-lens-copy.is-target { color: var(--text); }
-.site-navigation .nav-lens .nav-lens-copy { color: var(--nav-selected); }
+
+.site-navigation .nav-lens-copy.is-target {
+  color: var(--text);
+}
+
+.site-navigation .nav-lens .nav-lens-copy {
+  color: var(--nav-selected);
+}
 
 .lens-defs {
   position: absolute;
@@ -540,7 +716,9 @@ main.is-turning > .workspace { will-change: translate, transform, opacity; }
   pointer-events: none;
 }
 
-/* ---- 正式模型狀態 ---- */
+/* ==================================================
+   正式模型狀態
+   ================================================== */
 
 .model-state {
   display: flex;
@@ -578,13 +756,20 @@ main.is-turning > .workspace { will-change: translate, transform, opacity; }
   background: var(--model-indicator);
 }
 
-.header-inner:has(.model-state[data-state="ready"]) { --model-indicator: var(--ready); }
-.header-inner:has(.model-state[data-state="training"]) { --model-indicator: var(--accent); }
+.header-inner:has(.model-state[data-state="ready"]) {
+  --model-indicator: var(--ready);
+}
 
-/* ---- 版面與面板 ---- */
+.header-inner:has(.model-state[data-state="training"]) {
+  --model-indicator: var(--accent);
+}
 
-/* isolation 讓頁首、導覽列在動的時候，瀏覽器直接沿用這一區畫好的內容，不必重走一遍。 */
+/* ==================================================
+   版面與面板
+   ================================================== */
+
 .workspace {
+  pointer-events: none;
   position: relative;
   isolation: isolate;
   transform-origin: 50% 0;
@@ -593,14 +778,14 @@ main.is-turning > .workspace { will-change: translate, transform, opacity; }
   align-items: start;
   gap: var(--gap);
 }
-/* 每一頁固定自成一層：換頁、展開時只移動畫好的畫面，不必重畫；字動不動都是同一種畫法，停下來時才不會忽然變粗。
-   iPhone 和 iPad 例外：整頁很長，固定留一層太吃記憶體，換頁時才用（main.is-turning）。 */
+
 @supports not (-webkit-touch-callout: none) {
-  .workspace { will-change: translate, transform, opacity; }
+  .workspace {
+    will-change: translate, transform, opacity;
+  }
 }
 
 .panel {
-  /* 每個面板各畫各的：展開一段時，下面的面板只是往下移，不用整頁重畫。 */
   contain: layout paint;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -610,8 +795,15 @@ main.is-turning > .workspace { will-change: translate, transform, opacity; }
   padding: var(--panel-padding);
 }
 
-/* 球從面板外面落下來，不能被面板的邊切掉。 */
-.court-panel { contain: layout; }
+.court-panel {
+  --panel-width: 100cqi;
+  --figure-width: calc(
+    var(--panel-width) - 2 * (
+      var(--panel-border-width) + var(--panel-padding) + var(--frame-width) + var(--card-padding)
+    )
+  );
+  contain: layout;
+}
 
 h2 {
   font-size: var(--text-xl);
@@ -619,23 +811,48 @@ h2 {
   line-height: 1.4;
 }
 
-/* 標題下的說明緊貼標題，和下面的內容拉開。 */
-.panel > h2 + :is(.field-help, #report) { margin-block-start: calc(var(--text-gap) - var(--content-gap)); }
+.panel > h2 + :is(.field-help, #report) {
+  margin-block-start: calc(var(--text-gap) - var(--content-gap));
+}
 
-/* 標題在左，一句說明靠右，兩個底線切齊；放不下時說明自己換到下一行。 */
-.panel-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 1rem; }
+.panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 1rem;
+}
 
-/* ---- 表單與輸入欄 ---- */
+/* ==================================================
+   表單與輸入欄
+   ================================================== */
 
-form, .measurement-fields, .field, .file-copy, .report-content { display: grid; }
-form, .report-content { gap: var(--content-gap); }
-.field { min-inline-size: 0; gap: var(--label-gap); }
-/* 已保存的檔案和新增檔案是兩件事，中間拉開。 */
-.file-group + form { margin-block-start: calc(var(--block-gap) - var(--content-gap)); }
-/* 選檔區的說明緊跟著選檔區。 */
-#training-file-help { margin-block-end: calc(var(--label-gap) - var(--content-gap)); }
+form,
+.measurement-fields,
+.field,
+.file-copy,
+.report-content {
+  display: grid;
+}
 
-/* 範圍緊跟在名稱後面；靠到右邊會和隔壁欄的名稱黏在一起。 */
+form,
+.report-content {
+  gap: var(--content-gap);
+}
+
+.field {
+  min-inline-size: 0;
+  gap: var(--label-gap);
+}
+
+.file-group + form {
+  margin-block-start: calc(var(--block-gap) - var(--content-gap));
+}
+
+#training-file-help {
+  margin-block-end: calc(var(--label-gap) - var(--content-gap));
+}
+
 .field-label {
   display: flex;
   flex-wrap: wrap;
@@ -645,16 +862,25 @@ form, .report-content { gap: var(--content-gap); }
   font-weight: var(--weight-semibold);
 }
 
-small, .field-help, .file-meta, .report-meta {
+small,
+.field-help,
+.file-meta,
+.report-meta {
   color: var(--muted);
   font-size: var(--text-sm);
   font-weight: 400;
   overflow-wrap: anywhere;
 }
 
-.field-label small, .result-label { letter-spacing: 0.02em; }
+.field-label small,
+.result-label {
+  letter-spacing: 0.02em;
+}
 
-input, button { font: inherit; }
+input,
+button {
+  font: inherit;
+}
 
 .field > input {
   inline-size: 100%;
@@ -667,17 +893,31 @@ input, button { font: inherit; }
   font-variant-numeric: tabular-nums;
 }
 
-.field > input:user-invalid { --inner-rim-tint: var(--error); }
+.field > input:user-invalid {
+  --inner-rim-tint: var(--error);
+}
 
-.parameters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--content-gap); }
-/* 只有選「有效球」才用得到座標欄。和上一欄的間距算在它自己裡面，收起來時才會一起收掉。 */
-#measured-coordinates { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
-#measured-coordinates > .field { margin-block-start: var(--content-gap); }
-#measured-coordinates:disabled:not(.is-closing) { display: none; }
-/* 選一個答案：按了在原地往下展開，動畫和報表的「查看完整…」同一套（motion.js）；
-   選項超出畫面時，畫面跟著往下捲，收起來再捲回去。
-   不用瀏覽器內建的下拉選單：頁面裡只要有一個，滑動換頁時每一格就得重新排版整頁。 */
-/* 只有關和開兩種樣子。按下時不另外變色：一按就開關，多一種亮度，連按時整個框就會一直閃。 */
+.parameters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--content-gap);
+}
+
+#measured-coordinates {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+#measured-coordinates > .field {
+  margin-block-start: var(--content-gap);
+}
+
+#measured-coordinates:disabled:not(.is-closing) {
+  display: none;
+}
+
 .choice > summary {
   display: flex;
   align-items: center;
@@ -693,8 +933,14 @@ input, button { font: inherit; }
   touch-action: manipulation;
   transition: background-color var(--press-release);
 }
-.choice > summary::-webkit-details-marker { display: none; }
-.choice[open]:not(.is-closing) > summary { background-color: var(--surface-card); }
+
+.choice > summary::-webkit-details-marker {
+  display: none;
+}
+
+.choice[open]:not(.is-closing) > summary {
+  background-color: var(--surface-card);
+}
 
 .choice > summary::after {
   content: "";
@@ -705,9 +951,11 @@ input, button { font: inherit; }
   transform: translateY(-2px) rotate(45deg);
   transition: transform var(--motion-spatial);
 }
-.choice[open]:not(.is-closing) > summary::after { transform: translateY(2px) rotate(225deg); }
 
-/* 幾個選項排成一列、各有自己的框，和下面的座標欄同一種；展開時頁面只多一列的高度。 */
+.choice[open]:not(.is-closing) > summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+
 .choice-list {
   --choice-inset: var(--frame-inset);
   --check-inset: var(--frame-inset);
@@ -729,8 +977,7 @@ input, button { font: inherit; }
   background-color: var(--control);
   cursor: pointer;
 }
-/* 選取鈕鋪在字的下面、佔滿整個框，底色和右邊的勾都由它畫。不寫成「框裡有勾選的鈕」（:has）：
-   那樣滑動換頁時，每一格重算樣式要多花好幾倍時間。 */
+
 .choice-list input {
   appearance: none;
   position: absolute;
@@ -744,11 +991,21 @@ input, button { font: inherit; }
   border-radius: calc(var(--radius-control) - var(--frame-width));
   cursor: inherit;
 }
-.choice-list input:checked { background-color: var(--surface-card); }
-.choice-list input:focus-visible { outline-offset: calc(var(--frame-width) + 2px); }
-@media (hover: hover) {
-  .choice-list > label:hover > input:not(:checked) { background-color: var(--surface-quiet); }
+
+.choice-list input:checked {
+  background-color: var(--surface-card);
 }
+
+.choice-list input:focus-visible {
+  outline-offset: calc(var(--frame-width) + 2px);
+}
+
+@media (hover: hover) {
+  .choice-list > label:hover > input:not(:checked) {
+    background-color: var(--surface-quiet);
+  }
+}
+
 .choice-list input:checked::after {
   content: "";
   inline-size: 0.35rem;
@@ -759,21 +1016,29 @@ input, button { font: inherit; }
   transform: translateY(-0.1rem) rotate(45deg);
 }
 
-/* ---- 選檔區 ---- */
+/* ==================================================
+   選檔區
+   ================================================== */
 
 .file-picker {
   position: relative;
   display: flex;
   align-items: center;
   gap: 1rem;
-  /* 照圓角規則反推，加號方塊和外框的弧線才會平行。 */
   padding: calc(var(--radius-card) - var(--radius-inner) - var(--frame-width));
   border-radius: var(--radius-card);
   background: var(--control);
-  transition: background-color var(--motion-color), border-color var(--motion-color), scale var(--motion-spatial);
+  transition:
+    background-color var(--motion-color),
+    border-color var(--motion-color),
+    scale var(--motion-spatial);
 }
 
-.file-picker:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
+.file-picker:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
 .file-picker:active:not(:has(input:disabled)) {
   scale: 0.992;
   --inner-rim-tint: var(--accent);
@@ -781,8 +1046,14 @@ input, button { font: inherit; }
   box-shadow: inset 0 2px 6px rgb(0 0 0 / 34%);
   transition: none;
 }
-.file-picker:has(input:disabled) { background-color: var(--control); }
-.file-picker:has(input:disabled) .file-title { color: var(--muted); }
+
+.file-picker:has(input:disabled) {
+  background-color: var(--control);
+}
+
+.file-picker:has(input:disabled) .file-title {
+  color: var(--muted);
+}
 
 .file-picker input {
   position: absolute;
@@ -793,8 +1064,15 @@ input, button { font: inherit; }
   cursor: pointer;
 }
 
-.file-picker input:disabled { cursor: default; }
-.file-picker input::file-selector-button { inline-size: 100%; block-size: 100%; cursor: inherit; }
+.file-picker input:disabled {
+  cursor: default;
+}
+
+.file-picker input::file-selector-button {
+  inline-size: 100%;
+  block-size: 100%;
+  cursor: inherit;
+}
 
 .file-icon {
   position: relative;
@@ -809,7 +1087,8 @@ input, button { font: inherit; }
   color: var(--accent);
 }
 
-.file-icon::before, .file-icon::after {
+.file-icon::before,
+.file-icon::after {
   content: "";
   position: absolute;
   inline-size: 0.72rem;
@@ -817,13 +1096,35 @@ input, button { font: inherit; }
   border-block-start: 1.5px solid;
 }
 
-.file-icon::after { transform: rotate(90deg); }
-.file-title { color: var(--accent); font-size: var(--text-md); font-weight: var(--weight-semibold); }
-.file-meta { margin-block-start: 0.08rem; }
+.file-icon::after {
+  transform: rotate(90deg);
+}
 
-.file-group { display: grid; gap: var(--label-gap); }
-.file-group > .action-button { margin-block-start: calc(var(--content-gap) - var(--label-gap)); }
-.file-group h3 { margin: 0; color: var(--muted); font-size: var(--text-sm); font-weight: var(--weight-semibold); }
+.file-title {
+  color: var(--accent);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.file-meta {
+  margin-block-start: 0.08rem;
+}
+
+.file-group {
+  display: grid;
+  gap: var(--label-gap);
+}
+
+.file-group > .action-button {
+  margin-block-start: calc(var(--content-gap) - var(--label-gap));
+}
+
+.file-group h3 {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
 
 .file-list {
   margin: 0;
@@ -832,14 +1133,22 @@ input, button { font: inherit; }
   background: var(--control);
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
+  max-block-size: 20rem;
+  overflow: auto;
+  padding-inline-start: calc(var(--frame-inset) + 1rem);
 }
 
-/* 圓點對齊上面的標題，檔名再往右一格。 */
-.file-list { max-block-size: 20rem; overflow: auto; padding-inline-start: calc(var(--frame-inset) + 1rem); }
-.file-list li::marker { color: var(--muted); }
-.file-list li + li { margin-block-start: var(--text-gap); }
+.file-list li::marker {
+  color: var(--muted);
+}
 
-/* ---- 按鈕 ---- */
+.file-list li + li {
+  margin-block-start: var(--text-gap);
+}
+
+/* ==================================================
+   按鈕
+   ================================================== */
 
 button {
   justify-self: start;
@@ -855,7 +1164,10 @@ button {
   touch-action: manipulation;
 }
 
-form > button[type="submit"], .action-button--secondary { inline-size: 100%; }
+form > button[type="submit"],
+.action-button--secondary {
+  inline-size: 100%;
+}
 
 .action-button {
   --action-hover: var(--raised-hover);
@@ -871,11 +1183,20 @@ form > button[type="submit"], .action-button--secondary { inline-size: 100%; }
   color: var(--text);
 }
 
-button:disabled { background-color: var(--control); color: var(--disabled-text); cursor: default; }
+button:disabled {
+  background-color: var(--control);
+  color: var(--disabled-text);
+  cursor: default;
+}
 
 @media (hover: hover) {
-  .action-button:not(:disabled):hover { background-color: var(--action-hover); }
-  .file-picker:hover:not(:has(input:disabled)) { --inner-rim-tint: var(--accent); }
+  .action-button:not(:disabled):hover {
+    background-color: var(--action-hover);
+  }
+
+  .file-picker:hover:not(:has(input:disabled)) {
+    --inner-rim-tint: var(--accent);
+  }
 }
 
 .action-button:not(:disabled):active {
@@ -885,8 +1206,12 @@ button:disabled { background-color: var(--control); color: var(--disabled-text);
 
 @media (prefers-reduced-motion: no-preference) {
   .action-button {
-    transition: background-color var(--motion-color), border-color var(--motion-color), scale var(--motion-spatial);
+    transition:
+      background-color var(--motion-color),
+      border-color var(--motion-color),
+      scale var(--motion-spatial);
   }
+
   .action-button:not(:disabled):active {
     scale: 0.995;
     transition-duration: var(--motion-press);
@@ -899,16 +1224,33 @@ button:disabled { background-color: var(--control); color: var(--disabled-text);
   transition-duration: var(--motion-press);
 }
 
-/* ---- 訊息與進度條 ---- */
+/* ==================================================
+   訊息與進度條
+   ================================================== */
 
-.feedback { font-size: var(--text-sm); overflow-wrap: anywhere; }
-.error { color: var(--error); }
+.feedback {
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
 
-progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; accent-color: var(--accent); }
+.error {
+  color: var(--error);
+}
 
-/* ---- 預測結果 ---- */
+progress {
+  display: block;
+  inline-size: 100%;
+  block-size: 0.55rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
 
-.result-box, .report-empty {
+/* ==================================================
+   預測結果
+   ================================================== */
+
+.result-box,
+.report-empty {
   padding: var(--tile-padding);
   border-radius: var(--radius-card);
   background: var(--control);
@@ -917,33 +1259,78 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   overflow-wrap: anywhere;
 }
 
-.result-box { display: grid; align-content: start; gap: var(--label-gap); }
-.result-label { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
+.result-box {
+  display: grid;
+  align-content: start;
+  gap: var(--label-gap);
+}
 
-/* 比對結果：大字結論，旁邊一行說明。 */
-#comparison { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.75rem; }
-#comparison strong { font-size: var(--text-number); font-weight: var(--weight-bold); }
-#comparison.is-compared { color: var(--text); }
+.result-label {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
 
-.answer-box[data-state="ready"] { background-color: var(--surface-card); }
-.answer-box[data-state="error"] { background-color: var(--error-bg); }
+#comparison {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.75rem;
+}
+
+#comparison strong {
+  font-size: var(--text-number);
+  font-weight: var(--weight-bold);
+}
+
+#comparison.is-compared {
+  color: var(--text);
+}
+
+.answer-box[data-state="ready"] {
+  background-color: var(--surface-card);
+}
+
+.answer-box[data-state="error"] {
+  background-color: var(--error-bg);
+}
+
 .answer-box {
   --chart-track: var(--control);
   padding: var(--card-padding);
 }
-/* 答案會變高變矮，畫面怎麼捲由 motion.js 決定；不要讓瀏覽器自己補捲，整頁才不會忽然跳一下。 */
-:is(#prediction-view, #target-view) { overflow-anchor: none; }
-.answer-status { font-weight: inherit; }
-/* 還沒有結果時，提示放在框的正中間。上下排的時候，一開始的框只有一行字高，提示就接在標題下面；
-   放過答案的框會留住原本的高度（prediction.js 的 holdHeights），才放中間。 */
-.answer-box:not([data-state="ready"]) { grid-template-rows: auto minmax(0, 1fr); }
-.answer-box:not([data-state="ready"]) .answer-line { place-content: center; text-align: center; }
-@media (width < 77rem) {
-  .answer-box:not([data-state="ready"], [style*="min-block-size"]) .answer-line { place-content: start; text-align: start; }
+
+:is(#prediction-view, #target-view) {
+  overflow-anchor: none;
 }
-/* 沒有答案時，「查看詳細數字」留在原地、變淡：答案出來時下面的東西才不會突然被推開。 */
-#prediction-details { transition: opacity var(--press-release); }
-#prediction-details[inert] { opacity: 0.4; }
+
+.answer-status {
+  font-weight: inherit;
+}
+
+.answer-box:not([data-state="ready"]) {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.answer-box:not([data-state="ready"]) .answer-line {
+  place-content: center;
+  text-align: center;
+}
+
+@media (width < 77rem) {
+  .answer-box:not([data-state="ready"], [style*="min-block-size"]) .answer-line {
+    place-content: start;
+    text-align: start;
+  }
+}
+
+#prediction-details {
+  transition: opacity var(--press-release);
+}
+
+#prediction-details[inert] {
+  opacity: 0.4;
+}
+
 .answer-box[data-state="ready"] .answer-status {
   color: var(--text);
   font-size: var(--text-hero);
@@ -952,13 +1339,36 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   font-variant-numeric: tabular-nums;
 }
 
-/* 大座標右邊用兩行白話說明兩個數字的意思，中間一條細線隔開。 */
-.answer-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--text-gap) 1rem; }
-.answer-place { color: var(--text); font-size: var(--text-md); font-weight: var(--weight-semibold); line-height: 1.5; }
-.answer-place:empty { display: none; }
-.answer-place.is-named { padding-inline-start: 1rem; border-inline-start: 1px solid var(--control-line); }
-.answer-place > span { display: block; }
-.answer-place small { margin-inline-end: 0.25rem; }
+.answer-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--text-gap) 1rem;
+}
+
+.answer-place {
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  line-height: 1.5;
+}
+
+.answer-place:empty {
+  display: none;
+}
+
+.answer-place.is-named {
+  padding-inline-start: 1rem;
+  border-inline-start: 1px solid var(--control-line);
+}
+
+.answer-place > span {
+  display: block;
+}
+
+.answer-place small {
+  margin-inline-end: 0.25rem;
+}
 
 #prediction-meters {
   margin-block-start: var(--text-gap);
@@ -966,39 +1376,64 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   border-block-start: 1px solid var(--line);
   color: var(--text);
 }
-#prediction-meters .validation-error-value { font-size: var(--text-number); font-weight: var(--weight-bold); line-height: 1.2; }
-#prediction-meters .validation-error-series { row-gap: var(--text-gap); }
-.prediction-note { color: var(--muted); font-size: var(--text-sm); }
 
-/* 有效球機率偏低：那一條改成提醒色；極可能無效時整塊都改，格子退成次要資訊。 */
+#prediction-meters .validation-error-value {
+  font-size: var(--text-number);
+  font-weight: var(--weight-bold);
+  line-height: 1.2;
+}
+
+#prediction-meters .validation-error-series {
+  row-gap: var(--text-gap);
+}
+
+.prediction-note {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
 .answer-box:is([data-validity="uncertain"], [data-validity="unlikely"]) #prediction-validity {
   --axis-chart-fill: var(--notice-text);
   color: var(--notice-text);
 }
-.answer-box[data-validity="unlikely"] { background-color: var(--notice-bg); }
-.answer-box[data-state="ready"][data-validity="unlikely"] .answer-status { color: var(--notice-text); font-size: var(--text-display); }
-.answer-box[data-validity="unlikely"] .answer-place { color: var(--muted); }
-.answer-box[data-validity="unlikely"] #prediction-chance { --axis-chart-fill: var(--chart-secondary); color: var(--muted); }
 
-.prediction-facts { margin: 0; }
-.prediction-facts dd { color: var(--text); font-weight: var(--weight-semibold); }
-
-/* ---- 預測落點熱圖 ---- */
-
-/* 球和數字的大小跟著框的寬度（--figure-width）縮放，螢幕再窄也放得進格子。
-   寬度從整頁的寬度（cqi）扣掉各層留白算出來。不直接拿框當 container：框在好幾層格線裡面，那樣每改一個數字，
-   瀏覽器都要把整張圖重排十幾次，按下「預測落點」時會卡一下。也不拿頁面本身：它一藏一現就要重算一次。 */
-.court-panel {
-  --panel-width: 100cqi;
-  --figure-width: calc(var(--panel-width) - 2 * (var(--panel-border-width) + var(--panel-padding) + var(--frame-width) + var(--card-padding)));
+.answer-box[data-validity="unlikely"] {
+  background-color: var(--notice-bg);
 }
+
+.answer-box[data-state="ready"][data-validity="unlikely"] .answer-status {
+  color: var(--notice-text);
+  font-size: var(--text-display);
+}
+
+.answer-box[data-validity="unlikely"] .answer-place {
+  color: var(--muted);
+}
+
+.answer-box[data-validity="unlikely"] #prediction-chance {
+  --axis-chart-fill: var(--chart-secondary);
+  color: var(--muted);
+}
+
+.prediction-facts {
+  margin: 0;
+}
+
+.prediction-facts dd {
+  color: var(--text);
+  font-weight: var(--weight-semibold);
+}
+
+/* ==================================================
+   預測落點熱圖
+   ================================================== */
+
 .court-frame {
   gap: var(--content-gap);
   margin: 0;
   padding: var(--card-padding);
 }
 
-/* 半張球桌：上面是球網，左邊和下面是座標。外觀和訓練頁的落點表同一套：深黑底、每格有框。 */
 .court {
   --court-gap: clamp(3px, var(--figure-width) * 0.014, 6px);
   display: grid;
@@ -1014,9 +1449,11 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   white-space: nowrap;
 }
 
-.court-axis-name { grid-column: 1; align-self: center; }
+.court-axis-name {
+  grid-column: 1;
+  align-self: center;
+}
 
-/* 網子只用細線帶過。 */
 .court-net {
   grid-column: 2;
   display: grid;
@@ -1025,6 +1462,7 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   border-radius: var(--radius-inner);
   background-color: var(--control);
 }
+
 .court-net::before {
   content: "";
   grid-area: 1 / 1;
@@ -1034,16 +1472,44 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
     repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px 6px);
   opacity: 0.7;
 }
-.court-net > span { grid-area: 1 / 1; z-index: 1; padding-inline: 0.5rem; background: var(--control); color: var(--text); }
 
-.court-axis { display: grid; place-items: center; font-size: var(--text-sm); }
-.court-axis--x { grid-column: 1; grid-template-rows: repeat(5, minmax(0, 1fr)); }
-.court-axis--y { grid-column: 2; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-inline: calc(var(--court-gap) / -2); }
-.court-axis > span { inline-size: 1.5rem; border-radius: var(--radius-inner); line-height: 1.5rem; }
-/* 猜中的那一列、那一欄，座標跟著亮起來，對照左邊的 (X, Y)。 */
-.court-axis > .is-active { background: var(--accent); color: var(--accent-on); font-weight: var(--weight-bold); }
+.court-net > span {
+  grid-area: 1 / 1;
+  z-index: 1;
+  padding-inline: 0.5rem;
+  background: var(--control);
+  color: var(--text);
+}
 
-/* 四周留半個格距，球的位置才會剛好對上格子；左右再用負邊距收掉，格子才會和球網切齊。 */
+.court-axis {
+  display: grid;
+  place-items: center;
+  font-size: var(--text-sm);
+}
+
+.court-axis--x {
+  grid-column: 1;
+  grid-template-rows: repeat(5, minmax(0, 1fr));
+}
+
+.court-axis--y {
+  grid-column: 2;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin-inline: calc(var(--court-gap) / -2);
+}
+
+.court-axis > span {
+  inline-size: 1.5rem;
+  border-radius: var(--radius-inner);
+  line-height: 1.5rem;
+}
+
+.court-axis > .is-active {
+  background: var(--accent);
+  color: var(--accent-on);
+  font-weight: var(--weight-bold);
+}
+
 .court-cells {
   position: relative;
   isolation: isolate;
@@ -1056,7 +1522,6 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 }
 
 .court-cell {
-  /* 大小由球桌決定：換數字、換亮度只要重畫這一格。 */
   contain: strict;
   display: grid;
   place-items: center;
@@ -1066,14 +1531,20 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   font-weight: var(--weight-semibold);
 }
 
-.court-cell, #landing-grid tbody td, .correlation {
-  --heatmap-fill: color-mix(in srgb, var(--control), var(--heatmap-peak) calc(var(--heatmap-strength, 0) * 100%));
+.court-cell,
+#landing-grid tbody td,
+.correlation {
+  --heatmap-fill: color-mix(
+    in srgb,
+    var(--control),
+    var(--heatmap-peak) calc(var(--heatmap-strength, 0) * 100%)
+  );
   background-color: var(--heatmap-fill);
   color: var(--heatmap-text, var(--text));
 }
 
-.court-cells .court-cell, #landing-grid tbody td {
-  /* 空格的框和其他內框一樣亮；底色越淺，框跟著變亮，才不會和底色混在一起。 */
+.court-cells .court-cell,
+#landing-grid tbody td {
   --inner-rim-image: linear-gradient(
     to bottom,
     color-mix(in srgb, var(--heatmap-fill), white 50%),
@@ -1081,7 +1552,9 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   );
 }
 
-.is-light-cell { --heatmap-text: var(--accent-on); }
+.is-light-cell {
+  --heatmap-text: var(--accent-on);
+}
 
 .court-cell.is-predicted {
   box-shadow: 0 0 0 1px var(--text);
@@ -1090,7 +1563,6 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   z-index: 1;
 }
 
-/* 桌球：白球加深色邊，落在亮格或暗格都看得到。 */
 .court-ball {
   display: inline-block;
   flex: none;
@@ -1109,7 +1581,6 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   pointer-events: none;
 }
 
-/* 落地時擴散的那一圈，平常看不見。 */
 .court-marker::after {
   content: "";
   position: absolute;
@@ -1121,20 +1592,32 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* 等球碰到桌面，格子才亮。 */
   .court-cell.is-lit {
     transition: background-color var(--press-release) 290ms, box-shadow var(--press-release) 290ms;
   }
 }
 
-/* 極可能無效：整張圖和球一起退淡。 */
 .court.is-unlikely .court-cell {
-  --heatmap-fill: color-mix(in srgb, var(--control), var(--heatmap-peak) calc(var(--heatmap-strength, 0) * 30%));
+  --heatmap-fill: color-mix(
+    in srgb,
+    var(--control),
+    var(--heatmap-peak) calc(var(--heatmap-strength, 0) * 30%)
+  );
   color: var(--muted);
 }
-.court.is-unlikely .is-predicted { box-shadow: 0 0 0 1px var(--muted); }
-.court.is-unlikely .is-active { background: var(--raised); color: var(--muted); }
-.court.is-unlikely .court-ball { background: var(--muted); }
+
+.court.is-unlikely .is-predicted {
+  box-shadow: 0 0 0 1px var(--muted);
+}
+
+.court.is-unlikely .is-active {
+  background: var(--raised);
+  color: var(--muted);
+}
+
+.court.is-unlikely .court-ball {
+  background: var(--muted);
+}
 
 .court-legend {
   display: flex;
@@ -1142,7 +1625,14 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   justify-content: center;
   gap: 0.25rem 1.25rem;
 }
-.court-legend > span { display: inline-flex; align-items: center; gap: 0.375rem; white-space: nowrap; }
+
+.court-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  white-space: nowrap;
+}
+
 .court-ramp {
   inline-size: 3.5rem;
   block-size: 0.7rem;
@@ -1150,112 +1640,396 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   border-radius: 999px;
   background: linear-gradient(to right, var(--control), var(--heatmap-peak));
 }
-/* 圖窄的時候圖例靠近一點，三個說明才排得進同一行。頁寬 23.75rem 時，扣掉留白後的圖寬是 19rem。 */
+
 @container (width < 23.75rem) {
-  .court-legend { column-gap: 0.875rem; }
-  .court-ramp { inline-size: 2rem; }
+  .court-legend {
+    column-gap: 0.875rem;
+  }
+
+  .court-ramp {
+    inline-size: 2rem;
+  }
 }
 
-/* ---- 指定落點 ---- */
+/* ==================================================
+   指定落點
+   ================================================== */
 
-/* 上下排時，捲動後離上面的標題多遠（target.js 的 aimBetween）。 */
-:is(#target-cell, #target-answer, .ball-stage) { scroll-margin-block-start: 4.5rem; }
+:is(#target-cell, #target-answer, .ball-stage) {
+  scroll-margin-block-start: 4.5rem;
+}
+
 @media (width >= 46rem) {
-  .ball-stage { scroll-margin-block-start: 6.5rem; }
+  .ball-stage {
+    scroll-margin-block-start: 6.5rem;
+  }
 }
 
-/* 格子就是按鈕。滑過、按下時蓋上一層淡淡的白，不碰格子的底色：底色要等球落地才變。
-   連點的時候，不要讓手機當成放大畫面。 */
-.target-cell { justify-self: stretch; min-block-size: 0; padding: 0; touch-action: manipulation; }
-/* 選好的那一格不寫數字：球就停在那裡，機會大字寫在「發球參數」。 */
-.target-cell.is-predicted { --heatmap-strength: 1; color: transparent; }
-.target-cell::after { content: ""; position: absolute; inset: 0; background: #fff; opacity: 0; }
+.target-cell {
+  justify-self: stretch;
+  min-block-size: 0;
+  padding: 0;
+  touch-action: manipulation;
+}
+
+.target-cell.is-predicted {
+  --heatmap-strength: 1;
+  color: transparent;
+}
+
+.target-cell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+}
+
 @media (hover: hover) {
-  .target-cell:not(:disabled, .is-predicted):hover::after { opacity: 0.14; }
+  .target-cell:not(:disabled, .is-predicted):hover::after {
+    opacity: 0.14;
+  }
 }
-.target-cell:not(:disabled, .is-predicted):active::after { opacity: 0.26; }
 
-/* 一個框裡分幾段，只用細線隔開，不再一段一個框。 */
-.sheet { --big: var(--text-hero); position: relative; align-content: stretch; gap: 0; margin: 0; padding: 0; }
-.sheet dl { margin: 0; }
-.sheet dl, .drawn-ball { text-align: center; }
-.sheet dd { min-block-size: 1.2em; margin: 0; color: var(--text); font-size: var(--big); font-weight: var(--weight-bold); line-height: 1.2; font-variant-numeric: tabular-nums; }
+.target-cell:not(:disabled, .is-predicted):active::after {
+  opacity: 0.26;
+}
 
-/* 還沒有答案：框的正中間寫還缺什麼。數字的位置先留著，答案出來時框的大小不會變。 */
-.sheet-hint { position: absolute; inset: 0; display: grid; place-content: center; padding: var(--tile-padding); color: var(--text); font-size: var(--text-lg); font-weight: var(--weight-semibold); text-align: center; }
-.is-empty > .sheet-hint, .given, .hit-chance { transition: opacity var(--press-release), visibility 0s; }
-:not(.is-empty) > .sheet-hint, .is-empty > :is(dl, .hit-chance) { visibility: hidden; opacity: 0; transition: opacity var(--motion-color), visibility 0s var(--motion-effects-fast); }
+.sheet {
+  --big: var(--text-hero);
+  position: relative;
+  align-content: stretch;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+}
 
-/* 二選一：和「實測結果」同一種欄位，點開來選。選了哪一種，下面才出現那一種的內容。 */
-.ball-stage { display: grid; }
-#ball-mode .choice-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-/* 和上一欄的間距算在自己裡面，收起來時才會一起收掉。 */
-.ball-pane { display: grid; gap: var(--content-gap); min-inline-size: 0; margin: 0; padding: var(--content-gap) 0 0; border: 0; }
-.ball-pane > .action-button { inline-size: 100%; }
+.sheet dl {
+  margin: 0;
+}
 
-/* 電腦隨機：這一次給的是什麼球；還沒給之前寫淡淡的「隨機」。 */
-.drawn-ball { grid-auto-rows: 1fr; }
-.drawn-ball > div { display: grid; align-content: center; padding: 0.9rem var(--frame-inset) 1.1rem; }
-.drawn-ball > div + div { border-block-start: 1px solid var(--line); }
-.drawn-ball:not(.is-drawn) dd { color: var(--muted); }
+.sheet dl,
+.drawn-ball {
+  text-align: center;
+}
 
-/* 自己調整：強度是一條滑桿，旋球是一個圓環，拖的都是一顆桌球；差一點點就按兩邊的加減鈕，一次一號。 */
-.knobs { --ball: 2rem; --rail: 0.375rem; grid-template-rows: auto minmax(0, 1fr); font-size: var(--text-md); -webkit-user-select: none; user-select: none; }
-.strength { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; padding: 0.75rem var(--frame-inset) 0.5rem; }
-.strength > .slider-lane { grid-column: 1 / -1; }
-/* 小字是發球機上的強度和旋球幾號，大字是什麼球。 */
-.knob-value { font-size: var(--text-sm); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; line-height: 1.5; text-align: center; }
-.knob-value span { color: var(--text); font-size: var(--text-md); }
-.knob-value strong { display: block; }
-/* 拖動時號碼和字一直變。先把大小寫死、和外面隔開，瀏覽器就只重排這一小塊，不必把整頁再排一遍。 */
-.knob-value > p { contain: size layout; block-size: calc(1.5 * var(--text-md) + 1.4 * var(--text-number)); }
-:is(.knob-value, .hit-line) strong { color: var(--text); font-size: var(--text-number); line-height: 1.4; }
+.sheet dd {
+  min-block-size: 1.2em;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--big);
+  font-weight: var(--weight-bold);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
 
-.step { position: relative; inline-size: 2.75rem; padding: 0; border-radius: 50%; touch-action: manipulation; transition: background-color var(--motion-color); }
-.step::before, .step[value="1"]::after { content: ""; position: absolute; inset: 0; margin: auto; inline-size: 0.875rem; block-size: 2px; border-radius: 1px; background: currentcolor; }
-.step[value="1"]::after { rotate: 90deg; }
+.sheet-hint {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  padding: var(--tile-padding);
+  color: var(--text);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  text-align: center;
+}
+
+.is-empty > .sheet-hint,
+.given,
+.hit-chance {
+  transition: opacity var(--press-release), visibility 0s;
+}
+
+:not(.is-empty) > .sheet-hint,
+.is-empty > :is(dl, .hit-chance) {
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity var(--motion-color), visibility 0s var(--motion-effects-fast);
+}
+
+.ball-stage {
+  display: grid;
+}
+
+#ball-mode .choice-list {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ball-pane {
+  display: grid;
+  gap: var(--content-gap);
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--content-gap) 0 0;
+  border: 0;
+}
+
+.ball-pane > .action-button {
+  inline-size: 100%;
+}
+
+.drawn-ball {
+  grid-auto-rows: 1fr;
+}
+
+.drawn-ball > div {
+  display: grid;
+  align-content: center;
+  padding: 0.9rem var(--frame-inset) 1.1rem;
+}
+
+.drawn-ball > div + div {
+  border-block-start: 1px solid var(--line);
+}
+
+.drawn-ball:not(.is-drawn) dd {
+  color: var(--muted);
+}
+
+.knobs {
+  --ball: 2rem;
+  --rail: 0.375rem;
+  grid-template-rows: auto minmax(0, 1fr);
+  font-size: var(--text-md);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.strength {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 0.75rem var(--frame-inset) 0.5rem;
+}
+
+.strength > .slider-lane {
+  grid-column: 1 / -1;
+}
+
+.knob-value {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.knob-value span {
+  color: var(--text);
+  font-size: var(--text-md);
+}
+
+.knob-value strong {
+  display: block;
+}
+
+.knob-value > p {
+  contain: size layout;
+  block-size: calc(1.5 * var(--text-md) + 1.4 * var(--text-number));
+}
+
+:is(.knob-value, .hit-line) strong {
+  color: var(--text);
+  font-size: var(--text-number);
+  line-height: 1.4;
+}
+
+.step {
+  position: relative;
+  inline-size: 2.75rem;
+  padding: 0;
+  border-radius: 50%;
+  touch-action: manipulation;
+  transition: background-color var(--motion-color);
+}
+
+.step::before,
+.step[value="1"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  inline-size: 0.875rem;
+  block-size: 2px;
+  border-radius: 1px;
+  background: currentcolor;
+}
+
+.step[value="1"]::after {
+  rotate: 90deg;
+}
+
 @media (hover: hover) {
-  .step:hover { background-color: var(--raised-hover); }
+  .step:hover {
+    background-color: var(--raised-hover);
+  }
 }
-.step:active { --inner-rim-tint: var(--accent); background-color: var(--selection); transition-duration: 0s; }
 
-/* 滑桿和圓環上的球怎麼動，見 knob.js。在動的時候各自放在一層：一格一格只改位移和角度，不必重畫。 */
-.is-rolling :is(.slider-arm, .dial-arm) { will-change: translate, rotate; }
-/* 球的外面留一圈底色，軌道看起來在球的兩邊斷開。 */
-.knob-ball { position: absolute; inline-size: var(--ball); aspect-ratio: 1; border-radius: 50%; background: #fff; box-shadow: 0 0 0 0.25rem var(--control); }
-/* 號碼存在這條看不見的滑桿裡，手拖的是外面的球。 */
-.knobs input { appearance: none; contain: strict; position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; background: none; opacity: 0; pointer-events: none; }
+.step:active {
+  --inner-rim-tint: var(--accent);
+  background-color: var(--selection);
+  transition-duration: 0s;
+}
 
-.slider-lane { position: relative; display: block; block-size: 2.75rem; cursor: grab; touch-action: pan-y; }
-.slider-rail { position: absolute; inset: calc(50% - var(--rail) / 2) 0 auto; block-size: var(--rail); border-radius: 999px; background: var(--raised); overflow: hidden; }
-/* 比整條滑桿短一顆球，所以往右移自己的一個寬度，球就剛好從最左邊走到最右邊。 */
-.slider-arm { position: absolute; inset: 0 var(--ball) 0 0; pointer-events: none; }
-.slider-arm > .knob-ball { inset-block-start: calc(50% - var(--ball) / 2); }
-/* 球左邊亮起來的那一段軌道。 */
-.slider-rail > .slider-arm::before { content: ""; position: absolute; inset-block: 0; inset-inline-end: calc(100% - var(--ball) / 2); inline-size: calc(100% + var(--ball)); background: var(--accent); }
+.is-rolling :is(.slider-arm, .dial-arm) {
+  will-change: translate, rotate;
+}
 
-/* 圓環：上旋在最上面，順時針轉一圈。按住環的附近就能轉；中間那一塊不擋手指，照樣可以捲動網頁。
-   加減鈕放在下面兩個角落，和強度的上下對齊；手機越窄，角落離圓環越近，就把這一格拉高，球轉過去才不會被按鈕蓋住。 */
-.spin { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; min-block-size: calc(42.2rem - 112.8vw); padding: 1.25rem var(--frame-inset); border-block-start: 1px solid var(--line); }
-.spin > .step { z-index: 1; }
-.dial { --size: 12rem; position: relative; place-self: center; inline-size: var(--size); aspect-ratio: 1; margin-inline: -2rem; border-radius: 50%; }
-.dial > .knob-value { position: absolute; inset: 0; margin: auto; inline-size: 6rem; block-size: fit-content; }
-.dial-rim { position: absolute; inset: -1.25rem; border-radius: 50%; cursor: grab; touch-action: none; }
-.dial-rim::before { content: ""; position: absolute; inset: 1.25rem; border: var(--rail) solid var(--raised); border-radius: 50%; }
-.dial-face { position: absolute; inset: 1.5rem; border-radius: 50%; font-size: var(--text-sm); line-height: 1; text-align: center; }
-.dial-face > * { position: absolute; }
-.dial-face > :nth-child(1) { inset: 0 0 auto; }
-.dial-face > :nth-child(2) { inset: calc(50% - 0.5em) 0 auto auto; }
-.dial-face > :nth-child(3) { inset: auto 0 0; }
-.dial-face > :nth-child(4) { inset: calc(50% - 0.5em) auto auto 0; }
-.dial-arm { position: absolute; inset: 0; pointer-events: none; }
-.dial-arm > .knob-ball { inset: calc((var(--rail) - var(--ball)) / 2) 0 auto; margin-inline: auto; }
-:is(.slider-lane, .dial-rim).is-held { cursor: grabbing; }
+.knob-ball {
+  position: absolute;
+  inline-size: var(--ball);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 0.25rem var(--control);
+}
 
-/* 用鍵盤調的時候，選取框圍在球的外面，不蓋到旁邊的字和按鈕。 */
-.knobs input:focus-visible ~ * > .knob-ball { outline: 2px solid var(--accent); outline-offset: 3px; }
+.knobs input {
+  appearance: none;
+  contain: strict;
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  background: none;
+  opacity: 0;
+  pointer-events: none;
+}
 
-/* 打不到、改給最接近的：用一個空心圈標出改到哪裡。 */
+.slider-lane {
+  position: relative;
+  display: block;
+  block-size: 2.75rem;
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.slider-rail {
+  position: absolute;
+  inset: calc(50% - var(--rail) / 2) 0 auto;
+  block-size: var(--rail);
+  border-radius: 999px;
+  background: var(--raised);
+  overflow: hidden;
+}
+
+.slider-arm {
+  position: absolute;
+  inset: 0 var(--ball) 0 0;
+  pointer-events: none;
+}
+
+.slider-arm > .knob-ball {
+  inset-block-start: calc(50% - var(--ball) / 2);
+}
+
+.slider-rail > .slider-arm::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: calc(100% - var(--ball) / 2);
+  inline-size: calc(100% + var(--ball));
+  background: var(--accent);
+}
+
+.spin {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: end;
+  min-block-size: calc(42.2rem - 112.8vw);
+  padding: 1.25rem var(--frame-inset);
+  border-block-start: 1px solid var(--line);
+}
+
+.spin > .step {
+  z-index: 1;
+}
+
+.dial {
+  --size: 12rem;
+  position: relative;
+  place-self: center;
+  inline-size: var(--size);
+  aspect-ratio: 1;
+  margin-inline: -2rem;
+  border-radius: 50%;
+}
+
+.dial > .knob-value {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  inline-size: 6rem;
+  block-size: fit-content;
+}
+
+.dial-rim {
+  position: absolute;
+  inset: -1.25rem;
+  border-radius: 50%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.dial-rim::before {
+  content: "";
+  position: absolute;
+  inset: 1.25rem;
+  border: var(--rail) solid var(--raised);
+  border-radius: 50%;
+}
+
+.dial-face {
+  position: absolute;
+  inset: 1.5rem;
+  border-radius: 50%;
+  font-size: var(--text-sm);
+  line-height: 1;
+  text-align: center;
+}
+
+.dial-face > * {
+  position: absolute;
+}
+
+.dial-face > :nth-child(1) {
+  inset: 0 0 auto;
+}
+
+.dial-face > :nth-child(2) {
+  inset: calc(50% - 0.5em) 0 auto auto;
+}
+
+.dial-face > :nth-child(3) {
+  inset: auto 0 0;
+}
+
+.dial-face > :nth-child(4) {
+  inset: calc(50% - 0.5em) auto auto 0;
+}
+
+.dial-arm {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.dial-arm > .knob-ball {
+  inset: calc((var(--rail) - var(--ball)) / 2) 0 auto;
+  margin-inline: auto;
+}
+
+:is(.slider-lane, .dial-rim).is-held {
+  cursor: grabbing;
+}
+
+.knobs input:focus-visible ~ * > .knob-ball {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
 .nearest-mark {
   position: absolute;
   inset: 50% auto auto calc(var(--ball) / 2);
@@ -1267,53 +2041,138 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   background: var(--control);
   pointer-events: none;
 }
-.dial-arm > .nearest-mark { inset: calc(var(--rail) / 2) auto auto 50%; }
 
-/* 發球參數：四個大數字，下面是命中機會。有答案時整個框亮起來，和「落點預測」的結果同一種外觀。 */
-#target-result { transition: background-color var(--press-release); }
-#target-result:not(.is-empty) { --chart-track: var(--control); background-color: var(--surface-card); }
-.given { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding-block: 1rem; }
-.given > div + div { border-inline-start: 1px solid var(--line); }
-.hit-chance { display: grid; align-content: center; gap: var(--text-gap); padding: 0.75rem var(--frame-inset) 1.125rem; border-block-start: 1px solid var(--line); }
-/* 先留好數字的高度，答案出來時整頁才不會動。 */
-.hit-line { display: flex; align-items: baseline; justify-content: space-between; min-block-size: calc(var(--text-number) * 1.4); font-variant-numeric: tabular-nums; }
-.hit-chance .axis-chart-track { block-size: 0.625rem; }
-.hit-chance .axis-chart-bar { scale: 0 1; transform-origin: 0 50%; transition: scale var(--motion-spatial); }
+.dial-arm > .nearest-mark {
+  inset: calc(var(--rail) / 2) auto auto 50%;
+}
 
-/* 篩選：一關一行，左邊是哪一關、右邊剩幾組。 */
-.filter-steps { grid-auto-rows: 1fr; list-style: none; font-size: var(--text-md); }
-.filter-steps > li { display: flex; align-items: center; justify-content: space-between; min-block-size: 2.75rem; padding-inline: var(--frame-inset); }
-.filter-steps > li + li { border-block-start: 1px solid var(--line); }
-.filter-steps strong { color: var(--text); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; }
-.filter-steps > li:last-child.is-reached { color: var(--text); font-weight: var(--weight-semibold); }
+#target-result {
+  transition: background-color var(--press-release);
+}
 
-/* 換了格子、答案還在下載，或是球種改了還沒確認：原本的數字先退淡，不要清掉又冒出來。
-   最後一段一定要寫明是哪一種元素（li）：只寫 :nth-child 的話，一退淡瀏覽器就得把整頁重算一遍。 */
+#target-result:not(.is-empty) {
+  --chart-track: var(--control);
+  background-color: var(--surface-card);
+}
+
+.given {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding-block: 1rem;
+}
+
+.given > div + div {
+  border-inline-start: 1px solid var(--line);
+}
+
+.hit-chance {
+  display: grid;
+  align-content: center;
+  gap: var(--text-gap);
+  padding: 0.75rem var(--frame-inset) 1.125rem;
+  border-block-start: 1px solid var(--line);
+}
+
+.hit-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  min-block-size: calc(var(--text-number) * 1.4);
+  font-variant-numeric: tabular-nums;
+}
+
+.hit-chance .axis-chart-track {
+  block-size: 0.625rem;
+}
+
+.hit-chance .axis-chart-bar {
+  scale: 0 1;
+  transform-origin: 0 50%;
+  transition: scale var(--motion-spatial);
+}
+
+.filter-steps {
+  grid-auto-rows: 1fr;
+  list-style: none;
+  font-size: var(--text-md);
+}
+
+.filter-steps > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-block-size: 2.75rem;
+  padding-inline: var(--frame-inset);
+}
+
+.filter-steps > li + li {
+  border-block-start: 1px solid var(--line);
+}
+
+.filter-steps strong {
+  color: var(--text);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.filter-steps > li:last-child.is-reached {
+  color: var(--text);
+  font-weight: var(--weight-semibold);
+}
+
 .is-waiting :is(.given, .hit-chance, .drawn-ball > div, .filter-steps strong),
-.is-stale :is(.given, .hit-chance, .filter-steps > li:nth-child(n + 3)) { opacity: 0.4; }
-.filter-steps > *, .ball-pane > .sheet > * { transition: opacity var(--press-release); }
-/* 改給最接近的：說明、命中機會和被改掉的數字換成提醒色。 */
-#target-answer.is-nearest { --axis-chart-fill: var(--notice-text); }
-.is-nearest :is(.is-changed, [data-given="chance"]), :is(.is-nearest, .is-stale) #answer-note { color: var(--notice-text); }
+.is-stale :is(.given, .hit-chance, .filter-steps > li:nth-child(n + 3)) {
+  opacity: 0.4;
+}
+
+.filter-steps > *,
+.ball-pane > .sheet > * {
+  transition: opacity var(--press-release);
+}
+
+#target-answer.is-nearest {
+  --axis-chart-fill: var(--notice-text);
+}
+
+.is-nearest :is(.is-changed, [data-given="chance"]),
+:is(.is-nearest, .is-stale) #answer-note {
+  color: var(--notice-text);
+}
 
 @media (width < 77rem) {
-  /* 沒選到的那一種不佔位置；收起來的途中還看得到（motion.js 的 fold）。 */
-  [data-mode="random"] > #manual-ball:not(.is-closing), [data-mode="manual"] > #random-ball:not(.is-closing) { display: none; }
-  .drawn-ball { --big: clamp(1.5rem, 9.5cqi, 2.25rem); grid-template-columns: 2fr 3fr; }
-  .drawn-ball > div + div { border-block-start: 0; border-inline-start: 1px solid var(--line); }
+  [data-mode="random"] > #manual-ball:not(.is-closing),
+  [data-mode="manual"] > #random-ball:not(.is-closing) {
+    display: none;
+  }
+
+  .drawn-ball {
+    --big: clamp(1.5rem, 9.5cqi, 2.25rem);
+    grid-template-columns: 2fr 3fr;
+  }
+
+  .drawn-ball > div + div {
+    border-block-start: 0;
+    border-inline-start: 1px solid var(--line);
+  }
 }
-/* ---- 報表共用版面 ---- */
 
-.report-content { grid-template-columns: minmax(0, 1fr); }
+/* ==================================================
+   報表共用版面
+   ================================================== */
 
-.report-block, .report-block-header, .report-detail-content, .validation-error-overview {
+.report-content {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.report-block,
+.report-block-header,
+.report-detail-content,
+.validation-error-overview {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
 
 .report-block {
-  /* 各排各的：展開一段時，同一個面板裡其他幾塊只是往下移，不用重新排版。不加 paint：每一塊都多一層裁切，
-     滑動換頁時每一格反而要多花時間分層。 */
   contain: layout;
   --radius-control: var(--radius-inner);
   gap: var(--content-gap);
@@ -1322,10 +2181,16 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   background-color: var(--surface);
 }
 
-.report-block ~ .report-block { margin-block-start: calc(var(--block-gap) - var(--content-gap)); }
+.report-block ~ .report-block {
+  margin-block-start: calc(var(--block-gap) - var(--content-gap));
+}
 
-.report-block-header { gap: var(--text-gap); }
-.report-block > h3, .report-block-header > h3 {
+.report-block-header {
+  gap: var(--text-gap);
+}
+
+.report-block > h3,
+.report-block-header > h3 {
   margin: 0;
   font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
@@ -1343,21 +2208,26 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   background-color: var(--control);
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
+  list-style: none;
   cursor: pointer;
+  transition: background-color var(--motion-color);
 }
 
-.report-details > summary::marker { color: var(--muted); }
-
-.report-details > summary { list-style: none; transition: background-color var(--motion-color); }
-.report-details > summary:active { background-color: var(--surface-quiet); transition-duration: var(--motion-press); }
+.report-details > summary:active {
+  background-color: var(--surface-quiet);
+  transition-duration: var(--motion-press);
+}
 
 @media (hover: hover) {
-  .report-details > summary:hover { background-color: var(--surface-card); }
+  .report-details > summary:hover {
+    background-color: var(--surface-card);
+  }
 }
 
-.report-details > summary::-webkit-details-marker { display: none; }
+.report-details > summary::-webkit-details-marker {
+  display: none;
+}
 
-/* 三角形照瀏覽器原本的大小和位置畫，只是改成可以旋轉。 */
 .report-details > summary::before {
   content: "";
   display: inline-block;
@@ -1369,26 +2239,47 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   transition: transform var(--motion-spatial);
 }
 
-.report-details[open]:not(.is-closing) > summary::before { transform: rotate(90deg); }
+.report-details[open]:not(.is-closing) > summary::before {
+  transform: rotate(90deg);
+}
 
-/* 展開與收合（motion.js）：版面一次排成打開的樣子，外框的下緣和下面的東西再一起滑過去，全站只有這一種開合。
-   收合途中（is-closing）內容還在，箭頭和底色先變成收起來的樣子。
-   蓋子遮住還沒露出來的內容：外層固定不動、負責裁切，裡層是外框的下緣，再往下是框外的底色。 */
-.workspace.is-folding { overflow-anchor: none; }
-.fold-cover, .fold-cover > div, .fold-cover > div > div { position: absolute; overflow: hidden; }
-/* 外層比看得到的蓋子大，別擋住底下的東西；裡層擋住還沒露出來的內容。 */
-.fold-cover { pointer-events: none; }
-.fold-cover > div { pointer-events: auto; }
-.fold-cover > div { inset-inline: 0; background: var(--surface); }
-.workspace > .fold-cover > div { background: var(--page); }
-.fold-cover > div > div { margin: 0; }
+.workspace.is-folding {
+  overflow-anchor: none;
+}
+
+.fold-cover,
+.fold-cover > div,
+.fold-cover > div > div {
+  position: absolute;
+  overflow: hidden;
+}
+
+.fold-cover {
+  pointer-events: none;
+}
+
+.fold-cover > div {
+  pointer-events: auto;
+  inset-inline: 0;
+  background: var(--surface);
+}
+
+.workspace > .fold-cover > div {
+  background: var(--page);
+}
+
+.fold-cover > div > div {
+  margin: 0;
+}
 
 .report-detail-content {
   gap: var(--content-gap);
   margin-block-start: var(--content-gap);
 }
 
-/* ---- 模型成績與五折輪流圖 ---- */
+/* ==================================================
+   模型成績與五折輪流圖
+   ================================================== */
 
 .fold-rotation {
   --fold-gap: clamp(0.2rem, 1vw, 0.5rem);
@@ -1407,7 +2298,8 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   gap: var(--fold-gap);
 }
 
-.fold-round, .fold-cell {
+.fold-round,
+.fold-cell {
   color: var(--muted);
   font-size: clamp(0.6875rem, 1.5vw, 0.8125rem);
   line-height: 1.25;
@@ -1424,13 +2316,20 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   background-color: var(--control);
 }
 
-.fold-cell strong { color: var(--text); font-weight: var(--weight-semibold); }
+.fold-cell strong {
+  color: var(--text);
+  font-weight: var(--weight-semibold);
+}
+
 .fold-cell.is-validation {
   background-color: var(--accent);
   color: var(--accent-on);
   font-weight: var(--weight-semibold);
 }
-.fold-cell.is-validation strong { color: inherit; }
+
+.fold-cell.is-validation strong {
+  color: inherit;
+}
 
 .model-results {
   display: grid;
@@ -1439,7 +2338,9 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 }
 
 @media (min-width: 46rem) {
-  .model-results { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+  .model-results {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  }
 }
 
 .model-result {
@@ -1450,8 +2351,18 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   background-color: var(--control);
 }
 
-.model-result h4 { margin: 0; color: var(--muted); font-size: var(--text-sm); font-weight: var(--weight-semibold); }
-.model-result-winner { font-size: var(--text-lg); font-weight: var(--weight-bold); }
+.model-result h4 {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.model-result-winner {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+
 .model-result-scores {
   display: grid;
   gap: var(--text-gap);
@@ -1462,19 +2373,30 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   font-variant-numeric: tabular-nums;
 }
 
-.model-result-scores > div, .prediction-facts > div {
+.model-result-scores > div,
+.prediction-facts > div {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--label-gap);
   color: var(--muted);
 }
 
-:is(.model-result-scores, .prediction-facts) dd { margin: 0; }
-.model-result-scores .is-winner { color: var(--text); font-weight: var(--weight-semibold); }
+:is(.model-result-scores, .prediction-facts) dd {
+  margin: 0;
+}
 
-/* ---- 誤差比較長條 ---- */
+.model-result-scores .is-winner {
+  color: var(--text);
+  font-weight: var(--weight-semibold);
+}
 
-.validation-error-overview { gap: var(--content-gap); }
+/* ==================================================
+   誤差比較長條
+   ================================================== */
+
+.validation-error-overview {
+  gap: var(--content-gap);
+}
 
 .validation-error-bars {
   display: grid;
@@ -1492,14 +2414,40 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   font-size: var(--text-sm);
 }
 
-.validation-error-series .axis-chart-track { grid-column: 1 / -1; }
-#validation-baseline-error, #validity-baseline { --axis-chart-fill: var(--chart-secondary); color: var(--muted); }
-.report-hits { font-size: var(--text-md); }
-.report-headline { font-size: var(--text-display); font-weight: var(--weight-semibold); }
-.report-headline strong { font-size: var(--text-hero); font-weight: var(--weight-bold); line-height: 1.2; }
-.validation-error-value { font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.validation-error-series .axis-chart-track {
+  grid-column: 1 / -1;
+}
 
-/* ---- 訓練資料的球數 ---- */
+#validation-baseline-error,
+#validity-baseline {
+  --axis-chart-fill: var(--chart-secondary);
+  color: var(--muted);
+}
+
+.report-hits {
+  font-size: var(--text-md);
+}
+
+.report-headline {
+  font-size: var(--text-display);
+  font-weight: var(--weight-semibold);
+}
+
+.report-headline strong {
+  font-size: var(--text-hero);
+  font-weight: var(--weight-bold);
+  line-height: 1.2;
+}
+
+.validation-error-value {
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ==================================================
+   訓練資料的球數
+   ================================================== */
 
 .training-counts {
   container: training-counts / inline-size;
@@ -1507,8 +2455,17 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   gap: var(--content-gap);
 }
 
-.training-counts > section { display: grid; gap: var(--label-gap); }
-.training-counts h4 { margin: 0; color: var(--muted); font-size: var(--text-sm); font-weight: var(--weight-medium); }
+.training-counts > section {
+  display: grid;
+  gap: var(--label-gap);
+}
+
+.training-counts h4 {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
 
 .training-count-grid {
   display: grid;
@@ -1517,9 +2474,10 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   margin: 0;
 }
 
-/* 兩組都用同樣的欄寬，方塊上下對齊。 */
 @container training-counts (min-width: 32rem) {
-  .training-count-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .training-count-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 .training-count {
@@ -1532,7 +2490,11 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   overflow-wrap: anywhere;
 }
 
-.training-count dt { color: var(--muted); font-size: var(--text-sm); line-height: 1.25; }
+.training-count dt {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.25;
+}
 
 .training-count dd {
   display: flex;
@@ -1546,25 +2508,54 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   line-height: 1.2;
 }
 
-/* 手機上方塊窄：標題縮一級，標題和「16,730 球」才不會換行、讓方塊高低不一。 */
 @container training-counts (width < 32rem) {
-  .training-count dt { font-size: var(--text-xs); }
-  .training-count dd { column-gap: 0.25rem; }
+  .training-count dt {
+    font-size: var(--text-xs);
+  }
+
+  .training-count dd {
+    column-gap: 0.25rem;
+  }
 }
+
 @container training-counts (width < 18rem) {
-  .training-count { padding-inline: 0.75rem; }
+  .training-count {
+    padding-inline: 0.75rem;
+  }
 }
+
 @container training-counts (width < 15rem) {
-  .training-count-grid { gap: 0.5rem; }
-  .training-count { padding-inline: 0.5rem; }
-  .training-count dt { font-size: 0.6875rem; }
-  .training-count dd { font-size: var(--text-lg); }
+  .training-count-grid {
+    gap: 0.5rem;
+  }
+
+  .training-count {
+    padding-inline: 0.5rem;
+  }
+
+  .training-count dt {
+    font-size: 0.6875rem;
+  }
+
+  .training-count dd {
+    font-size: var(--text-lg);
+  }
 }
 
-.training-count dd > span { min-inline-size: 0; }
-.training-count-unit { color: var(--muted); font-size: var(--text-xs); font-weight: var(--weight-medium); white-space: nowrap; }
+.training-count dd > span {
+  min-inline-size: 0;
+}
 
-/* ---- 各軸分布圖 ---- */
+.training-count-unit {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+/* ==================================================
+   各軸分布圖
+   ================================================== */
 
 .axis-charts {
   display: grid;
@@ -1584,14 +2575,20 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   font-variant-numeric: tabular-nums;
 }
 
-.axis-chart figcaption, .pearson-chart figcaption, .landing-heatmap figcaption {
+.axis-chart figcaption,
+.pearson-chart figcaption,
+.landing-heatmap figcaption {
   font-size: var(--text-md);
   font-weight: var(--weight-semibold);
 }
 
-.axis-chart figcaption, .pearson-chart figcaption { margin-block-end: var(--content-gap); }
+.axis-chart figcaption,
+.pearson-chart figcaption {
+  margin-block-end: var(--content-gap);
+}
 
-.axis-chart-rows {
+.axis-chart-rows,
+.pearson-chart-rows {
   display: grid;
   gap: var(--label-gap);
   margin: 0;
@@ -1599,15 +2596,22 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   list-style: none;
 }
 
-.axis-chart-row, .axis-chart-scale {
+.axis-chart-row,
+.axis-chart-scale {
   display: grid;
   grid-template-columns: 3.25em minmax(0, 1fr) clamp(8.25rem, 38%, 10rem);
   gap: var(--label-gap);
   align-items: center;
 }
 
-.axis-chart-row > :first-child { white-space: nowrap; }
-.axis-chart-value { text-align: end; overflow-wrap: anywhere; }
+.axis-chart-row > :first-child {
+  white-space: nowrap;
+}
+
+.axis-chart-value {
+  text-align: end;
+  overflow-wrap: anywhere;
+}
 
 .axis-chart-track {
   display: block;
@@ -1624,7 +2628,10 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   background: var(--axis-chart-fill, var(--chart-primary));
 }
 
-.axis-chart-scale, .pearson-scale { margin-block-start: var(--label-gap); }
+.axis-chart-scale,
+.pearson-scale {
+  margin-block-start: var(--label-gap);
+}
 
 .axis-chart-ticks {
   grid-column: 2;
@@ -1638,33 +2645,114 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 }
 
 @container axis-chart (max-width: 17rem) {
-  .axis-chart-row { grid-template-columns: auto minmax(0, 1fr); row-gap: 0.2rem; }
-  .axis-chart-value { grid-area: 1 / 2; }
-  .axis-chart-track { grid-area: 2 / 1 / 3 / -1; }
-  .axis-chart-scale { grid-template-columns: minmax(0, 1fr); }
-  .axis-chart-ticks { grid-column: 1; }
+  .axis-chart-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 0.2rem;
+  }
+
+  .axis-chart-value {
+    grid-area: 1 / 2;
+  }
+
+  .axis-chart-track {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+
+  .axis-chart-scale {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .axis-chart-ticks {
+    grid-column: 1;
+  }
 }
 
-/* ---- 提醒與表格 ---- */
+/* ==================================================
+   提醒與表格
+   ================================================== */
 
-.note { padding: 0.875rem var(--frame-inset); border-radius: var(--radius-control); background: var(--notice-bg); color: var(--notice-text); font-size: var(--text-sm); }
-.table-wrap { min-inline-size: 0; overflow: auto; border-radius: var(--radius-control); background: var(--control); }
-.table-wrap:focus-visible { outline-offset: 2px; }
-table { inline-size: 100%; border-collapse: collapse; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
-caption { padding: 1rem var(--frame-inset) 0.75rem; text-align: start; font-weight: var(--weight-semibold); }
-th, td { padding: 0.65rem 1rem; border-block-start: 1px solid var(--line); text-align: end; white-space: nowrap; }
-:is(th, td):first-child { padding-inline-start: var(--frame-inset); }
-:is(th, td):last-child { padding-inline-end: var(--frame-inset); }
-th:first-child { text-align: start; }
-thead { color: var(--muted); }
-tbody th { font-weight: var(--weight-medium); }
-thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
-#scores :is(thead th, td):last-child { background-color: var(--surface); color: var(--text); font-weight: var(--weight-bold); }
-/* 要核對的列：四參數寫在列號下面，手機上不必左右捲。 */
-#suspect-tables small { display: block; }
-#suspect-tables td:last-child { white-space: normal; }
+.note {
+  padding: 0.875rem var(--frame-inset);
+  border-radius: var(--radius-control);
+  background: var(--notice-bg);
+  color: var(--notice-text);
+  font-size: var(--text-sm);
+}
 
-/* ---- 落點表 ---- */
+.table-wrap {
+  min-inline-size: 0;
+  overflow: auto;
+  border-radius: var(--radius-control);
+  background: var(--control);
+}
+
+.table-wrap:focus-visible {
+  outline-offset: 2px;
+}
+
+table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+caption {
+  padding: 1rem var(--frame-inset) 0.75rem;
+  text-align: start;
+  font-weight: var(--weight-semibold);
+}
+
+th,
+td {
+  padding: 0.65rem 1rem;
+  border-block-start: 1px solid var(--line);
+  text-align: end;
+  white-space: nowrap;
+}
+
+:is(th, td):first-child {
+  padding-inline-start: var(--frame-inset);
+}
+
+:is(th, td):last-child {
+  padding-inline-end: var(--frame-inset);
+}
+
+th:first-child {
+  text-align: start;
+}
+
+thead {
+  color: var(--muted);
+}
+
+tbody th {
+  font-weight: var(--weight-medium);
+}
+
+thead th {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+#scores :is(thead th, td):last-child {
+  background-color: var(--surface);
+  color: var(--text);
+  font-weight: var(--weight-bold);
+}
+
+#suspect-tables small {
+  display: block;
+}
+
+#suspect-tables td:last-child {
+  white-space: normal;
+}
+
+/* ==================================================
+   落點表
+   ================================================== */
 
 .landing-heatmap {
   container-type: inline-size;
@@ -1692,8 +2780,14 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   padding: var(--tile-padding);
 }
 
-.landing-coverage > div + div { border-inline-start: 1px solid var(--line); }
-.landing-coverage dt { color: var(--muted); font-size: var(--text-xs); }
+.landing-coverage > div + div {
+  border-inline-start: 1px solid var(--line);
+}
+
+.landing-coverage dt {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
 
 .landing-coverage dd {
   margin: 0;
@@ -1703,7 +2797,6 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   line-height: 1.25;
 }
 
-/* 表格最外圈也會多一道格距，用負邊距收掉，格子才會和上下的文字切齊。 */
 #landing-grid {
   --cell-gap-x: clamp(3px, 0.5vw + 1px, 7px);
   --cell-gap-y: var(--cell-gap-x);
@@ -1714,16 +2807,25 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   border-spacing: var(--cell-gap-x) var(--cell-gap-y);
 }
 
-.landing-heatmap-x { inline-size: clamp(1.5rem, 5cqi, 3rem); }
+.landing-heatmap-x {
+  inline-size: clamp(1.5rem, 5cqi, 3rem);
+}
 
-#landing-grid :is(th, thead td) { border: 0; }
+#landing-grid :is(th, thead td) {
+  border: 0;
+}
+
 #landing-grid :is(th, td) {
   padding: 0.25rem 0;
   text-align: center;
   white-space: normal;
 }
 
-#landing-grid th, #landing-grid thead td { color: var(--muted); font-size: clamp(0.6875rem, 2.8cqi, 0.875rem); }
+#landing-grid th,
+#landing-grid thead td {
+  color: var(--muted);
+  font-size: clamp(0.6875rem, 2.8cqi, 0.875rem);
+}
 
 #landing-grid tbody td {
   padding-block: clamp(0.45rem, 1.6cqi, 0.9rem);
@@ -1732,28 +2834,64 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   overflow-wrap: anywhere;
 }
 
-#landing-grid tbody td > * { display: block; }
-#landing-grid strong { font-size: clamp(0.75rem, 3.6cqi, 1.15rem); }
-#landing-grid tbody td span { font-size: clamp(0.6875rem, 2.4cqi, 0.8125rem); word-spacing: -0.12em; white-space: nowrap; }
+#landing-grid tbody td > * {
+  display: block;
+}
+
+#landing-grid strong {
+  font-size: clamp(0.75rem, 3.6cqi, 1.15rem);
+}
+
+#landing-grid tbody td span {
+  font-size: clamp(0.6875rem, 2.4cqi, 0.8125rem);
+  word-spacing: -0.12em;
+  white-space: nowrap;
+}
 
 @container (max-width: 18rem) {
-  .landing-heatmap-x { inline-size: 1.15rem; }
-  #landing-grid { --cell-gap-x: 2px; --cell-gap-y: 4px; }
+  .landing-heatmap-x {
+    inline-size: 1.15rem;
+  }
+
+  #landing-grid {
+    --cell-gap-x: 2px;
+    --cell-gap-y: 4px;
+  }
 }
 
 @media (max-width: 22rem) {
-  .landing-heatmap { padding-inline: 0.25rem; }
-  .landing-heatmap :is(figcaption, #landing-heatmap-note) { padding-inline: 0.625rem; }
-  #landing-grid tbody td span { font-size: 0.625rem; letter-spacing: -0.02em; }
+  .landing-heatmap {
+    padding-inline: 0.25rem;
+  }
+
+  .landing-heatmap :is(figcaption, #landing-heatmap-note) {
+    padding-inline: 0.625rem;
+  }
+
+  #landing-grid tbody td span {
+    font-size: 0.625rem;
+    letter-spacing: -0.02em;
+  }
 }
 
 @media (max-width: 19rem) {
-  .landing-heatmap { padding-inline: 0.125rem; }
-  .landing-coverage { margin-inline: 0.375rem; }
-  #landing-grid { --cell-gap-x: 1px; --cell-gap-y: 4px; }
+  .landing-heatmap {
+    padding-inline: 0.125rem;
+  }
+
+  .landing-coverage {
+    margin-inline: 0.375rem;
+  }
+
+  #landing-grid {
+    --cell-gap-x: 1px;
+    --cell-gap-y: 4px;
+  }
 }
 
-/* ---- 相關係數圖 ---- */
+/* ==================================================
+   相關係數圖
+   ================================================== */
 
 .pearson-section {
   --pearson-negative: var(--chart-secondary);
@@ -1776,22 +2914,18 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   font-variant-numeric: tabular-nums;
 }
 
-.pearson-chart-rows {
-  display: grid;
-  gap: var(--label-gap);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.pearson-chart-row, .pearson-scale {
+.pearson-chart-row,
+.pearson-scale {
   display: grid;
   grid-template-columns: 4.25em minmax(0, 1fr) 6.25ch;
   align-items: center;
   gap: var(--label-gap);
 }
 
-.pearson-coefficient { text-align: end; white-space: nowrap; }
+.pearson-coefficient {
+  text-align: end;
+  white-space: nowrap;
+}
 
 .pearson-track {
   position: relative;
@@ -1831,25 +2965,57 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   color: var(--muted);
 }
 
-.pearson-ticks :nth-child(2) { text-align: center; }
-.pearson-ticks :last-child { text-align: end; }
+.pearson-ticks :nth-child(2) {
+  text-align: center;
+}
 
-#pearson thead th:not(:first-child) { text-align: center; }
+.pearson-ticks :last-child {
+  text-align: end;
+}
 
-.correlation { text-align: center; }
-.correlation-missing { background: var(--line); color: var(--text); }
+#pearson thead th:not(:first-child) {
+  text-align: center;
+}
 
-/* ---- 所有內框共用的邊框 ---- */
+.correlation {
+  text-align: center;
+}
 
-/* 全部同一組亮度（上緣稍亮、下緣稍暗）；只有按下、滑過、填錯時才用 --inner-rim-tint 換顏色。 */
+.correlation-missing {
+  background: var(--line);
+  color: var(--text);
+}
+
+/* ==================================================
+   內框共用的邊框
+   ================================================== */
+
 :is(.panel, .site-header, .bottom-navigation) :where(
-  .model-state, .nav-well,
-  .file-list, .file-picker, .file-icon, .action-button,
-  .training-count, .landing-coverage, .axis-chart, .landing-heatmap, .pearson-chart,
-  .report-block, .fold-cell, .model-result, #landing-grid tbody td,
-  .court-net, .court-cell, .step,
-  .table-wrap, .report-details > summary,
-  .field > input, .choice > summary, .choice-list > label, .result-box, .report-empty
+  .model-state,
+  .nav-well,
+  .file-list,
+  .file-picker,
+  .file-icon,
+  .action-button,
+  .training-count,
+  .landing-coverage,
+  .axis-chart,
+  .landing-heatmap,
+  .pearson-chart,
+  .report-block,
+  .fold-cell,
+  .model-result,
+  #landing-grid tbody td,
+  .court-net,
+  .court-cell,
+  .step,
+  .table-wrap,
+  .report-details > summary,
+  .field > input,
+  .choice > summary,
+  .choice-list > label,
+  .result-box,
+  .report-empty
 ) {
   --rim-end: 100%;
   --inner-rim-image: linear-gradient(
@@ -1869,7 +3035,9 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   }
 }
 
-/* ---- 依螢幕寬度調整 ---- */
+/* ==================================================
+   依螢幕寬度調整
+   ================================================== */
 
 @media (min-width: 46rem) {
   :root {
@@ -1891,7 +3059,10 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
     margin-block-start: 0;
   }
 
-  .site-header::before, .header-plate { display: none; }
+  .site-header::before,
+  .header-plate {
+    display: none;
+  }
 
   .header-inner {
     display: flex;
@@ -1899,10 +3070,8 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
     align-items: stretch;
     justify-content: flex-start;
     gap: var(--content-gap);
-    /* 用 svh（網址列看得到時的高度）：平板的網址列收起或展開，要等手指停下來才會通知網頁，跟著變高就會突然跳一下。 */
     min-block-size: calc(100svh - var(--gap) * 2);
     padding: var(--panel-padding);
-    /* 系統名稱第一行的中線對齊右邊面板標題的中線；視窗窄、名稱變兩行時往下長，不會頂到上緣。 */
     --brand-half-line: calc(var(--text-md) * 0.7);
     padding-block-start: calc(var(--panel-padding) + var(--text-xl) * 0.7 - var(--brand-half-line));
     border-radius: var(--radius);
@@ -1910,7 +3079,6 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
     box-shadow: var(--panel-shadow);
   }
 
-  /* 系統名稱和下面的導覽文字左邊對齊。 */
   .brand {
     justify-content: flex-start;
     min-block-size: 0;
@@ -1923,9 +3091,11 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
     position: relative;
     grid-auto-rows: 1fr;
   }
-  .site-header .site-navigation :is(a, .nav-lens-copy) { padding-inline: calc(var(--frame-inset) + var(--frame-width)); }
 
-  /* 模型狀態放在最底下，和選單一樣寬：左邊是名稱、右邊是狀態，文字和選單左邊對齊。 */
+  .site-header .site-navigation :is(a, .nav-lens-copy) {
+    padding-inline: calc(var(--frame-inset) + var(--frame-width));
+  }
+
   .model-state {
     order: 1;
     justify-content: space-between;
@@ -1934,128 +3104,294 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
     padding-inline: var(--frame-inset);
     font-size: var(--text-sm);
   }
-  .model-state strong { gap: 0.4rem; }
-  .model-state strong::before { inline-size: 0.45rem; block-size: 0.45rem; }
 
-  main { padding-block-start: 0; }
-  main::before { content: ""; }
-  .site-header.is-scrolled + main::before { opacity: 1; }
+  .model-state strong {
+    gap: 0.4rem;
+  }
+
+  .model-state strong::before {
+    inline-size: 0.45rem;
+    block-size: 0.45rem;
+  }
+
+  main {
+    padding-block-start: 0;
+  }
+
+  main::before {
+    content: "";
+  }
+
+  .site-header.is-scrolled + main::before {
+    opacity: 1;
+  }
 }
 
 @media (min-width: 68rem) {
-  /* 內容少的面板橫跨整排，裡面分左右兩欄：不和高度不同的面板並排，底下就不會空一塊。 */
-  #training { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #training > :not(.file-group, form) { grid-column: 1 / -1; }
+  #training {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 
-  /* 訓練資料：左邊已保存的檔案、右邊加新檔案，兩個框和兩顆按鈕各自切齊。 */
-  .file-group + form { margin-block-start: 0; }
-  #training > .file-group, #training-form { grid-template-rows: auto minmax(0, 1fr); }
-  #saved-files-empty { display: grid; place-content: center; }
-  #training .file-picker { flex-direction: column; gap: var(--label-gap); text-align: center; }
+  #training > :not(.file-group, form) {
+    grid-column: 1 / -1;
+  }
 
-  .file-picker { justify-content: center; }
-  .file-icon { align-self: center; }
+  .file-group + form {
+    margin-block-start: 0;
+  }
+
+  #training > .file-group,
+  #training-form {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  #saved-files-empty {
+    display: grid;
+    place-content: center;
+  }
+
+  #training .file-picker {
+    flex-direction: column;
+    gap: var(--label-gap);
+    text-align: center;
+  }
+
+  .file-picker {
+    justify-content: center;
+  }
+
+  .file-icon {
+    align-self: center;
+  }
 }
 
-/* 比這窄時球桌會被擠小、底下空一塊，所以上下排。 */
 @media (min-width: 77rem) {
-  /* 側邊選單收窄一點，寬度讓給球桌。 */
-  .app-layout { grid-template-columns: clamp(13rem, 19vw, 17rem) minmax(0, 1fr); }
+  .app-layout {
+    grid-template-columns: clamp(13rem, 19vw, 17rem) minmax(0, 1fr);
+  }
 
-  /* 落點預測：左右兩塊等高，結果框和球桌的框各自撐滿剩下的高度。
-     球桌是正方形，寬 33rem 時和左邊差不多高，所以寬度先給它，左邊用剩下的。 */
-  #prediction-view { grid-template-columns: minmax(21.5rem, 1fr) minmax(0, 33rem); align-items: stretch; }
-  /* 球桌那一塊有多寬，兩頁共用：和上面第二欄一樣，最多 33rem，另一欄至少留 21.5rem。 */
-  .workspace { --court-width: min(33rem, 100cqi - var(--gap) - 21.5rem); }
-  #measurement { grid-column: 1 / -1; }
-  #prediction { grid-template-rows: auto auto minmax(0, 1fr); }
+  #prediction-view {
+    grid-template-columns: minmax(21.5rem, 1fr) minmax(0, 33rem);
+    align-items: stretch;
+  }
+
+  .workspace {
+    --court-width: min(33rem, 100cqi - var(--gap) - 21.5rem);
+  }
+
+  #measurement {
+    grid-column: 1 / -1;
+  }
+
+  #prediction {
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+
   #prediction-heatmap {
     --panel-width: var(--court-width);
     grid-template-rows: auto minmax(0, 1fr);
   }
-  /* 先留好答案要用的高度：按下預測前後，左右兩塊都不會變高。 */
-  #prediction-result { min-block-size: 16.25rem; }
-  #prediction-result[data-state="ready"] { align-content: space-between; }
-  .court-frame { align-content: space-evenly; }
 
-  /* 展開詳細數字時只有左邊變長，球桌維持原本的高度。 */
-  #prediction-heatmap.is-beside-details { align-self: start; }
+  #prediction-result {
+    min-block-size: 16.25rem;
+  }
 
-}
+  #prediction-result[data-state="ready"] {
+    align-content: space-between;
+  }
 
-/* 指定落點，放得下的時候排成兩排四塊：上排選格子、選球種，下排篩選、發球參數。
-   每一排左右一樣高，最底下和左邊的選單切齊。 */
-@media (min-width: 77rem) {
+  .court-frame {
+    align-content: space-evenly;
+  }
+
+  #prediction-heatmap.is-beside-details {
+    align-self: start;
+  }
+
   #target-view {
-    /* 左右一樣寬；窄的時候先顧左邊，球桌才會和「落點預測」一樣大。 */
-    grid-template: minmax(0, 1fr) auto / minmax(calc(var(--court-width) - 0.75rem), 1fr) minmax(0, 1fr);
+    grid-template:
+      minmax(0, 1fr) auto /
+      minmax(calc(var(--court-width) - 0.75rem), 1fr) minmax(0, 1fr);
     align-items: stretch;
     min-block-size: min(100svh - 2 * var(--gap), 80rem);
     margin-block-end: calc(var(--gap) - var(--page-end) - 1px);
   }
-  #target-cell { --panel-width: var(--court-width); grid-area: 1 / 1; }
-  #target-ball { grid-area: 1 / 2; }
-  #target-filter { grid-area: 2 / 1; }
-  #target-answer { grid-area: 2 / 2; }
-  #target-view > .panel { grid-template-rows: auto minmax(0, 1fr); }
-  #target-cell .court-frame { align-content: center; padding: var(--content-gap); }
 
-  /* 「電腦隨機」和「自己調整」疊在同一格，框和按鈕的位置都一樣。換的時候按鈕還沒淡回來，直接換掉；
-     框不動，裡面舊的淡完，新的才淡入，兩邊的字不會疊在一起。 */
-  .ball-stage { --swap: 90ms; --slide: 520ms cubic-bezier(0.22, 0.17, 0.15, 1); grid-template-rows: auto minmax(0, 1fr); }
-  .ball-pane { grid-area: 2 / 1; z-index: 0; grid-template-rows: minmax(0, 1fr) 2.75rem; transition: translate var(--slide); }
-  .choice[open] ~ .ball-pane > .sheet > * { transition-delay: var(--swap); }
-  [data-mode="random"] > #manual-ball, [data-mode="manual"] > #random-ball { z-index: 1; visibility: hidden; pointer-events: none; }
-  [data-mode="random"] > #manual-ball > .sheet, [data-mode="manual"] > #random-ball > .sheet { background: none; transition: visibility 0s var(--swap); }
-  [data-mode="random"] > #manual-ball > .sheet > *, [data-mode="manual"] > #random-ball > .sheet > * { opacity: 0; transition: opacity var(--swap) linear; }
-  .drawn-ball { --big: 3.5rem; }
+  #target-cell {
+    --panel-width: var(--court-width);
+    grid-area: 1 / 1;
+  }
 
-  /* 面板不能變高，所以點開時框和按鈕一起往下讓一列，選項就放在空出來的地方；框剛好停在按鈕原本的位置，
-     按鈕邊走邊淡掉，收起來再淡回來。什麼時候算收好，見 motion.js 的 slideBelow。 */
-  #ball-mode { position: relative; }
-  #ball-mode > .choice-list { position: absolute; inset: calc(100% + var(--content-gap)) 0 auto; margin: 0; }
-  #ball-mode label { padding-block: 0; }
-  /* 選項跟著框往下露出來；框回來之前先淡掉。寫在 ::details-content 上，因為收著的時候裡面的東西不會動。 */
-  #ball-mode::details-content { opacity: 0; translate: 0 -0.5rem; transition: opacity 120ms linear, translate var(--slide); }
-  #ball-mode[open]:not(.is-closing)::details-content { opacity: 1; translate: 0 0; transition: opacity var(--press-release) 100ms, translate var(--slide); }
-  .choice[open]:not(.is-closing) ~ .ball-pane { translate: 0 calc(2.75rem + var(--content-gap)); pointer-events: none; }
+  #target-ball {
+    grid-area: 1 / 2;
+  }
+
+  #target-filter {
+    grid-area: 2 / 1;
+  }
+
+  #target-answer {
+    grid-area: 2 / 2;
+  }
+
+  #target-view > .panel {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  #target-cell .court-frame {
+    align-content: center;
+    padding: var(--content-gap);
+  }
+
+  .ball-stage {
+    --swap: 90ms;
+    --slide: 520ms cubic-bezier(0.22, 0.17, 0.15, 1);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .ball-pane {
+    grid-area: 2 / 1;
+    z-index: 0;
+    grid-template-rows: minmax(0, 1fr) 2.75rem;
+    transition: translate var(--slide);
+  }
+
+  .choice[open] ~ .ball-pane > .sheet > * {
+    transition-delay: var(--swap);
+  }
+
+  [data-mode="random"] > #manual-ball,
+  [data-mode="manual"] > #random-ball {
+    z-index: 1;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  [data-mode="random"] > #manual-ball > .sheet,
+  [data-mode="manual"] > #random-ball > .sheet {
+    background: none;
+    transition: visibility 0s var(--swap);
+  }
+
+  [data-mode="random"] > #manual-ball > .sheet > *,
+  [data-mode="manual"] > #random-ball > .sheet > * {
+    opacity: 0;
+    transition: opacity var(--swap) linear;
+  }
+
+  .drawn-ball {
+    --big: 3.5rem;
+  }
+
+  #ball-mode {
+    position: relative;
+  }
+
+  #ball-mode > .choice-list {
+    position: absolute;
+    inset: calc(100% + var(--content-gap)) 0 auto;
+    margin: 0;
+  }
+
+  #ball-mode label {
+    padding-block: 0;
+  }
+
+  #ball-mode::details-content {
+    opacity: 0;
+    translate: 0 -0.5rem;
+    transition: opacity 120ms linear, translate var(--slide);
+  }
+
+  #ball-mode[open]:not(.is-closing)::details-content {
+    opacity: 1;
+    translate: 0 0;
+    transition: opacity var(--press-release) 100ms, translate var(--slide);
+  }
+
+  .choice[open]:not(.is-closing) ~ .ball-pane {
+    translate: 0 calc(2.75rem + var(--content-gap));
+    pointer-events: none;
+  }
+
   .ball-pane > .action-button {
-    transition: background-color var(--motion-color), border-color var(--motion-color), scale var(--motion-spatial), opacity var(--press-release) 130ms;
+    transition:
+      background-color var(--motion-color),
+      border-color var(--motion-color),
+      scale var(--motion-spatial),
+      opacity var(--press-release) 130ms;
   }
-  .choice[open]:not(.is-closing) ~ .ball-pane > .action-button { visibility: hidden; opacity: 0; transition: opacity 110ms linear, visibility 0s 110ms; }
 
-  /* 圓環跟著框的高度放大。 */
-  .dial { --size: clamp(12.75rem, 100svh - 47.75rem, 19rem); }
-  /* 視窗剛好排得下兩欄時，這一欄比較窄，和手機一樣要多留一點高度，球才不會被按鈕蓋住。 */
+  .choice[open]:not(.is-closing) ~ .ball-pane > .action-button {
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity 110ms linear, visibility 0s 110ms;
+  }
+
+  .dial {
+    --size: clamp(12.75rem, 100svh - 47.75rem, 19rem);
+  }
+
   @media (width < 85rem) {
-    .spin { min-block-size: 17.25rem; }
-    .dial { --size: 12rem; }
+    .spin {
+      min-block-size: 17.25rem;
+    }
+
+    .dial {
+      --size: 12rem;
+    }
   }
 
-  #target-result { grid-template-rows: minmax(0, 1fr) auto; }
-  .given { --big: 2.375rem; padding-block: 0.5rem 0.375rem; }
-  .hit-chance { padding-block: 0.375rem 0.75rem; }
-  .filter-steps > li { min-block-size: 2.25rem; }
+  #target-result {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .given {
+    --big: 2.375rem;
+    padding-block: 0.5rem 0.375rem;
+  }
+
+  .hit-chance {
+    padding-block: 0.375rem 0.75rem;
+  }
+
+  .filter-steps > li {
+    min-block-size: 2.25rem;
+  }
 }
-/* 指定落點到這裡 */
 
 @media (max-width: 38rem) {
-  :root { scroll-padding-top: 8rem; }
-  .table-wrap :is(th, td) { padding-inline: 0.5rem; }
-  /* 最左、最右欄和表格標題切齊。 */
-  .table-wrap :is(th, td):first-child { padding-inline-start: var(--frame-inset); }
-  .table-wrap :is(th, td):last-child { padding-inline-end: var(--frame-inset); }
-  .table-wrap thead th, :is(#metrics, #validity-metrics) tbody th { white-space: normal; }
+  :root {
+    scroll-padding-top: 8rem;
+  }
+
+  .table-wrap :is(th, td) {
+    padding-inline: 0.5rem;
+  }
+
+  .table-wrap :is(th, td):first-child {
+    padding-inline-start: var(--frame-inset);
+  }
+
+  .table-wrap :is(th, td):last-child {
+    padding-inline-end: var(--frame-inset);
+  }
+
+  .table-wrap thead th,
+  :is(#metrics, #validity-metrics) tbody th {
+    white-space: normal;
+  }
 }
 
 @media (width < 46rem) {
   :root {
-    /* 每一塊都和底下的選單一樣寬：最寬 30rem，擺在中間。 */
     --gutter: max(1rem, 4vw, (100vw - 30rem) / 2);
     --mobile-nav-item-height: 2.75rem;
     --mobile-nav-inset: 0.375rem;
     --mobile-nav-bottom: calc(0.625rem + env(safe-area-inset-bottom, 0px));
-    --mobile-nav-height: calc(var(--mobile-nav-item-height) + 2 * (var(--mobile-nav-inset) + var(--panel-border-width)));
+    --mobile-nav-height: calc(
+      var(--mobile-nav-item-height) + 2 * (var(--mobile-nav-inset) + var(--panel-border-width))
+    );
     --mobile-nav-reserve: calc(var(--mobile-nav-height) + var(--mobile-nav-bottom) + 1rem);
     --mobile-safe-top: env(safe-area-inset-top, 0px);
     scroll-padding-top: calc(8rem + var(--mobile-safe-top));
@@ -2066,17 +3402,17 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
     --header-offset: calc(0.75rem + var(--mobile-safe-top));
     --compact-header-width: 16.5rem;
     --header-status-fade: var(--motion-color);
-    /* 燈號和小圓點輪流出現：前一個先退，後一個晚一點才進來。 */
     --header-swap: 90ms;
     min-block-size: 5.75rem;
     margin-block-start: var(--header-offset);
     pointer-events: none;
-    /* The header keeps a fixed height, so changing its size never needs to relayout the page below.
-       navigation.js moves its parts from their old places to the new ones. */
     contain: layout;
   }
 
-  .site-header::before { display: none; }
+  .site-header::before,
+  body::after {
+    display: none;
+  }
 
   .header-inner {
     inline-size: 100%;
@@ -2098,7 +3434,11 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
     padding-block: 0.3rem;
   }
 
-  .brand { position: relative; grid-row: 1; min-block-size: 2.25rem; }
+  .brand {
+    position: relative;
+    grid-row: 1;
+    min-block-size: 2.25rem;
+  }
 
   .brand::after {
     content: "";
@@ -2114,9 +3454,14 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
     transition: opacity var(--header-status-fade);
   }
 
-  /* Half the width the dot adds, so the title and the dot are centred together. */
-  .site-header.is-compact .brand { transform: translateX(-0.45rem); }
-  .site-header.is-compact .brand::after { opacity: 1; transition-delay: var(--header-swap); }
+  .site-header.is-compact .brand {
+    transform: translateX(-0.45rem);
+  }
+
+  .site-header.is-compact .brand::after {
+    opacity: 1;
+    transition-delay: var(--header-swap);
+  }
 
   .model-state {
     align-self: start;
@@ -2125,22 +3470,39 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
     transition: opacity var(--header-status-fade) var(--header-swap);
   }
 
-  .site-header.is-compact .model-state { opacity: 0; transition-delay: 0ms; pointer-events: none; }
-
-  main { padding-block-end: var(--mobile-nav-reserve); }
-
-  /* 三個選項並排比較窄：字照樣和上面切齊，勾靠右一點才放得下；更窄的手機兩邊都少留一點。 */
-  .choice-list { --check-inset: 0.75rem; column-gap: 0.5rem; }
-  @media (width <= 22rem) {
-    .choice-list { --choice-inset: 0.625rem; --check-inset: 0.375rem; column-gap: 0.25rem; font-size: var(--text-md); }
+  .site-header.is-compact .model-state {
+    opacity: 0;
+    transition-delay: 0ms;
+    pointer-events: none;
   }
 
-  /* 說明固定在結論下面一行，填完座標時框才不會突然變高。 */
-  #comparison > span { flex-basis: 100%; }
-  body::after { display: none; }
+  main {
+    padding-block-end: var(--mobile-nav-reserve);
+  }
+
+  .choice-list {
+    --check-inset: 0.75rem;
+    column-gap: 0.5rem;
+  }
+
+  @media (width <= 22rem) {
+    .choice-list {
+      --choice-inset: 0.625rem;
+      --check-inset: 0.375rem;
+      column-gap: 0.25rem;
+      font-size: var(--text-md);
+    }
+  }
+
+  #comparison > span {
+    flex-basis: 100%;
+  }
 
   @supports (backdrop-filter: blur(6px)) {
-    .site-header::before, body::after { display: block; }
+    .site-header::before,
+    body::after {
+      display: block;
+    }
 
     .site-header::before {
       inset-inline: calc(-1 * var(--gutter));
@@ -2148,7 +3510,9 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
       block-size: calc(var(--header-offset) + 4.25rem);
     }
 
-    body::after { block-size: var(--mobile-nav-reserve); }
+    body::after {
+      block-size: var(--mobile-nav-reserve);
+    }
   }
 
   .bottom-navigation {
@@ -2161,11 +3525,11 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
     inset-block-end: var(--mobile-nav-bottom);
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
-    /* A full pill, so its ends share a centre with the selection inside it and the lens held over it. */
     border-radius: 999px;
   }
 
-  .bottom-navigation a, .bottom-navigation .nav-lens-copy {
+  .bottom-navigation a,
+  .bottom-navigation .nav-lens-copy {
     justify-content: center;
     min-block-size: var(--mobile-nav-item-height);
     padding-inline: 0.35rem;
@@ -2173,37 +3537,73 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
     text-align: center;
   }
 
-  /* A vertical swipe that starts on the bar still scrolls the page. */
-  .bottom-navigation.has-lens { touch-action: pan-y; }
+  .bottom-navigation.has-lens {
+    touch-action: pan-y;
+  }
 }
 
-/* ---- 跟不上的手機 ---- */
+/* ==================================================
+   跟不上的手機
+   ================================================== */
 
-/* 由 motion.js 判斷。毛玻璃的模糊佔了一格畫面一半以上的繪圖時間，所以改成不透明的底色；
-   上下緣原本模糊淡出的地方，改成直接淡到頁面的底色。其他外觀都不變。 */
 @supports (backdrop-filter: blur(8px)) and (mask-composite: exclude) {
   :root.is-lite {
     --toolbar-blur: none;
     --toolbar-tint: var(--surface);
     --toolbar-tint-top: transparent;
   }
-  .is-lite :is(.site-header, main)::before, .is-lite body::after {
-    background: linear-gradient(var(--scroll-fade-direction, to top), transparent, color-mix(in srgb, var(--page) 90%, transparent) 82%);
+
+  .is-lite :is(.site-header, main)::before,
+  .is-lite body::after {
+    background: linear-gradient(
+      var(--scroll-fade-direction, to top),
+      transparent,
+      color-mix(in srgb, var(--page) 90%, transparent) 82%
+    );
     backdrop-filter: none;
     mask-image: none;
   }
-  .is-lite .nav-lens-view { filter: none; }
+
+  .is-lite .nav-lens-view {
+    filter: none;
+  }
 }
 
-/* ---- 依系統的輔助設定調整 ---- */
+/* ==================================================
+   依系統的輔助設定調整
+   ================================================== */
 
 @media (prefers-reduced-motion: reduce) {
-  .report-details > summary, .report-details > summary::before, .choice > summary, .choice > summary::after,
-  .site-header::before, .header-plate::before, .brand::after, .model-state, .bottom-navigation::before, main::before, body::after,
-  .file-picker, .site-navigation a, .ball-pane, .ball-pane > *,
-  .hit-chance .axis-chart-bar, .sheet > *, .step, .filter-steps > *, #target-result { transition: none !important; }
-  #ball-mode::details-content { transition: none !important; }
-  .file-picker:active:not(:has(input:disabled)) { scale: none; }
+  .report-details > summary,
+  .report-details > summary::before,
+  .choice > summary,
+  .choice > summary::after,
+  .site-header::before,
+  .header-plate::before,
+  .brand::after,
+  .model-state,
+  .bottom-navigation::before,
+  main::before,
+  body::after,
+  .file-picker,
+  .site-navigation a,
+  .ball-pane,
+  .ball-pane > *,
+  .hit-chance .axis-chart-bar,
+  .sheet > *,
+  .step,
+  .filter-steps > *,
+  #target-result {
+    transition: none !important;
+  }
+
+  #ball-mode::details-content {
+    transition: none !important;
+  }
+
+  .file-picker:active:not(:has(input:disabled)) {
+    scale: none;
+  }
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
@@ -2211,41 +3611,126 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
     --top-fade-height: var(--gap);
     scroll-padding-bottom: var(--mobile-nav-reserve, 0px);
   }
-  .header-plate::after, .bottom-navigation::after, main::before, body::after { display: none; }
-  .header-plate, .bottom-navigation { background: var(--panel-background); backdrop-filter: none; }
+
+  .header-plate::after,
+  .bottom-navigation::after,
+  main::before,
+  body::after {
+    display: none;
+  }
+
+  .header-plate,
+  .bottom-navigation {
+    background: var(--panel-background);
+    backdrop-filter: none;
+  }
+
   .site-header::before {
     inset-block-end: 0;
     background: var(--page);
   }
+
   @media (width < 46rem) {
-    .site-header::before { display: none; }
+    .site-header::before {
+      display: none;
+    }
   }
 }
 
 @media (prefers-contrast: more) {
-  :root { --line: #727272; --control-line: var(--accent); }
-  .header-plate, .panel, .bottom-navigation { border-color: var(--control-line); background: var(--surface); }
+  :root {
+    --line: #727272;
+    --control-line: var(--accent);
+  }
+
+  .header-plate,
+  .panel,
+  .bottom-navigation {
+    border-color: var(--control-line);
+    background: var(--surface);
+  }
+
   @media (min-width: 46rem) {
-    .header-inner { border-color: var(--control-line); background: var(--surface); }
+    .header-inner {
+      border-color: var(--control-line);
+      background: var(--surface);
+    }
   }
 }
 
 @media (forced-colors: active) {
-  .header-plate, .panel, .bottom-navigation { border-color: CanvasText; }
-  @media (min-width: 46rem) {
-    .header-inner { border-color: CanvasText; }
+  .header-plate,
+  .panel,
+  .bottom-navigation {
+    border-color: CanvasText;
   }
-  .axis-chart-track { outline: 1px solid CanvasText; outline-offset: -1px; }
-  .axis-chart-bar { background: Highlight; forced-color-adjust: none; }
-  .report-details > summary::before { background: CanvasText; forced-color-adjust: none; }
-  .site-navigation a[aria-current="page"] { color: LinkText; }
-  .site-navigation:not(.has-lens) a[aria-current="page"] { outline: 2px solid Highlight; outline-offset: -2px; }
-  .nav-lens, .nav-cutout, .nav-glass { display: none; }
-  .site-navigation.has-lens a { opacity: 1; }
-  /* !important, because navigation.js sets the opacity of the well while the selection moves. */
-  .nav-well { opacity: 1 !important; border: 0; background: transparent; outline: 2px solid Highlight; outline-offset: -2px; }
-  :focus-visible, .file-picker:has(input:focus-visible) { outline-color: Highlight; }
-  .court-ball { border-color: CanvasText; box-shadow: none; forced-color-adjust: none; }
-  .knob-ball, .slider-rail, .slider-rail > .slider-arm::before, .dial-rim::before, .nearest-mark { forced-color-adjust: none; }
-  .court-ramp, .court-cell { forced-color-adjust: none; }
+
+  @media (min-width: 46rem) {
+    .header-inner {
+      border-color: CanvasText;
+    }
+  }
+
+  .axis-chart-track {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+
+  .axis-chart-bar {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+
+  .report-details > summary::before {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+
+  .site-navigation a[aria-current="page"] {
+    color: LinkText;
+  }
+
+  .site-navigation:not(.has-lens) a[aria-current="page"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .nav-lens,
+  .nav-cutout,
+  .nav-glass {
+    display: none;
+  }
+
+  .site-navigation.has-lens a {
+    opacity: 1;
+  }
+
+  .nav-well {
+    opacity: 1 !important;
+    border: 0;
+    background: transparent;
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  :focus-visible,
+  .file-picker:has(input:focus-visible) {
+    outline-color: Highlight;
+  }
+
+  .court-ball {
+    border-color: CanvasText;
+    box-shadow: none;
+    forced-color-adjust: none;
+  }
+
+  .knob-ball,
+  .slider-rail,
+  .slider-rail > .slider-arm::before,
+  .dial-rim::before,
+  .nearest-mark,
+  .court-ramp,
+  .court-cell {
+    forced-color-adjust: none;
+  }
 }
