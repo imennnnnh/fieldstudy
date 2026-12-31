@@ -72,6 +72,8 @@ function startPageTurn(lens) {
   const scrolled = activeView === views[0] ? 0 : window.scrollY;
   const shift = lens.axis === "x" ? pageArea.clientWidth : window.innerHeight + pageEdge + scrolled;
   pageTurn = { lens, start: activeView.page.offsetTop, shift, landing: null };
+  // 彈簧的位置照選單上的距離算，頁面走的比它遠十幾二十倍。頁面自己差不到 0.1px 才算停好，最後才不會跳一下。
+  lens.springs.page.rest = 0.1 * lens.span / Math.max(shift * (views.length - 1), lens.span);
   // The other pages show their top, wherever the open one is scrolled to.
   stackPages(activeView, () => window.scrollY);
   followPageTurn(lens);

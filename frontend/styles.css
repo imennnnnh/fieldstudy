@@ -326,6 +326,8 @@ main.is-turning > .workspace { will-change: translate, transform, opacity; }
 @media (min-width: 46rem) {
   /* Here each page lies below the one before. The upper one goes on behind the lower one, which therefore brings
      its own piece of background: a soft edge above it, and a whole screen below it in case it is a short page.
+     The soft edge ends just off the top of the screen when the page has arrived, so nothing of the page above
+     is left there to vanish all at once.
      main reaches to the top of the screen and is at least as tall, and cuts off the rest, so the scrollbar
      stays as it is. */
   main.is-turning {
@@ -341,7 +343,7 @@ main.is-turning > .workspace { will-change: translate, transform, opacity; }
     position: absolute;
     z-index: -1;
     inset: -5rem calc(-1 * var(--gap)) -100dvh;
-    background: linear-gradient(transparent, var(--page) 3rem);
+    background: linear-gradient(transparent, var(--page) calc(4.5rem - var(--gap)));
   }
 }
 @media (width < 46rem) {
