@@ -29,10 +29,7 @@ FRONTEND = ROOT / "frontend"
 SITE_DATA = ROOT / "site" / "data"
 
 # 公開網站只會有這些檔案，其他的一律不放上去
-STATIC_FILES = (
-    "styles.css", "common.js", "motion.js", "report.js", "navigation.js", "court.js",
-    "prediction.js", "table.js", "knob.js", "target.js", "site.js",
-)
+STATIC_FILES = ("styles.css", "common.js", "pages.js", "site.js")
 DATA_FILES = ("predictions.json", "predictions.bin", "targets.bin")
 
 # 答案表 predictions.bin 的格式（site_table.py 照這個格式存，網頁照這個格式讀）
