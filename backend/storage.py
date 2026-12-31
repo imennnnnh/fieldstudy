@@ -1,337 +1,558 @@
-"""保存與載入：上傳的 Excel、訓練完成的模型和報表，以及下次訓練要沿用的檔案清單。"""
+"""
+這個檔案做什麼：存檔和讀檔，包含上傳的 Excel、訓練好的模型、成績報表
 
-import csv
-import json
-import shutil
-import time
-from collections import Counter
-from dataclasses import asdict, dataclass, field, replace
-from hashlib import file_digest
-from pathlib import Path
-from tempfile import NamedTemporaryFile, TemporaryDirectory
-from uuid import UUID
+目錄
+  第 1 區  固定的設定
+  第 2 區  資料的格式
+  第 3 區  讀寫檔案的小工具
+  第 4 區  保存上傳的 Excel  ← 從這裡開始看
+  第 5 區  改正過的檔案、重測過的球
+  第 6 區  保存訓練好的模型
+  第 7 區  讀回訓練好的模型
 
-import joblib
-import sklearn
-from sklearn.base import is_classifier, is_regressor
-from sklearn.utils.validation import check_is_fitted
+檔案放在哪裡（都在 data 資料夾；每次訓練都有一個不重複的「訓練編號」）
+  uploads/訓練編號/1.xlsx                  上傳的 Excel
+  artifacts/latest_success.json            現在用哪一次的模型、下次訓練要用哪些 Excel
+  artifacts/訓練編號/report.json           成績報表
+  artifacts/訓練編號/fold_predictions.csv  每顆球當考卷時的紀錄
+  artifacts/訓練編號/model_x.joblib        猜前後位置（X）的模型
+  artifacts/訓練編號/model_y.joblib        猜左右位置（Y）的模型
+  artifacts/訓練編號/model_valid.joblib    猜是不是有效球的模型
+"""
+
+import csv                                                   # 讀寫 CSV 表格
+import json                                                  # 讀寫 JSON（用文字記資料的格式）
+import shutil                                                # 複製檔案、刪除資料夾
+import time                                                  # 等待
+from collections import Counter                              # 數每一種東西各有幾個
+from dataclasses import asdict, dataclass                    # 定義資料要記哪些東西
+from hashlib import file_digest                              # 算檔案的指紋
+from pathlib import Path                                     # 檔案的位置
+from tempfile import NamedTemporaryFile, TemporaryDirectory  # 暫存檔、暫存資料夾
+from uuid import UUID                                        # 訓練編號的格式
+
+import joblib                                                # 把模型存成檔案、再讀回來
+import sklearn                                               # 機器學習的工具
 
 from .evaluation import landing_spread
-from .excel_loader import PARAMETER_KEYS, ExcelSource, is_valid
+from .excel_loader import ExcelSource, is_valid
 
 
-# 版本 2：模型內含旋球角度與交互特徵轉換，候選加入梯度提升樹及三模型平均。
-# 版本 3：另加有效球機率模型。版本 2 仍可載入，只是沒有有效球機率。
-# 版本 4：候選加入 MLP，模型平均改為四者；報表另記已實測參數的命中率。舊版仍可載入。
-# 版本 5：已實測參數的命中率改用逐球五折（不再拿訓練球回測，舊算法偏高）。
-# 版本 6：加入球路物理模擬特徵與高斯過程，落點模型以此取代 Random Forest 與 MLP，模型平均改為三者。舊版仍可載入。
-# 版本 7：有效球機率改為 Extra Trees 和梯度提升樹的平均；落點預測限制在第 1～5 格的範圍內。舊版仍可載入。
-# 版本 8：高斯過程會降低離譜測點的影響力。舊版仍可載入。
-# 版本 9：球路模擬重寫成 100 個未知數，它算出的落點也直接加入模型平均。舊版仍可載入。
+# ==================================================
+#  第 1 區  固定的設定
+# ==================================================
+
+# 報表的版本編號。模型的做法有改就加 1，舊版的模型讀不進來，要重新訓練
 REPORT_VERSION = 9
-SUPPORTED_REPORT_VERSIONS = {2, 3, 4, 5, 6, 7, 8, 9}
-# 從這一版起，報表的 seen_evaluation 才是沒看過該球的成績；更舊的版本不拿來給使用者看。
-HONEST_SEEN_EVALUATION_VERSION = 5
-# 每份模型約 20～30MB，只保留最近幾份（含正式模型），避免硬碟越用越滿。
+
+# 模型只保留最近幾份（含正在使用的），每份約 20～30MB，避免硬碟越用越滿
 KEEP_RUNS = 3
-# 舊檔案有超過一半的列出現在新檔案裡，就是同一份資料改過的版本；兩批不同的測試最多只有兩成的列相同。
+
+# 舊檔案有超過一半的列出現在新檔案裡，就當作同一份資料改過的版本
+# 兩批不同的測試，最多只有兩成的列相同
 SAME_FILE_SHARE = 0.5
 
 
+# ==================================================
+#  第 2 區  資料的格式
+# ==================================================
+
 @dataclass(frozen=True)
 class PublishedRun:
-    report: dict
-    models: dict
-    # 每組四參數實測過的有效落點，單球預測時列出給使用者對照。
-    measured: dict = field(default_factory=dict)
-    # 落點在 X、Y 軸散開的寬度，由留出球估計，用來計算單球預測的每格機率。
-    spreads: tuple | None = None
-    # 每組四參數在五折驗證時的預測（沒學過這組參數），下一次訓練完用來比較新舊模型。
-    predicted: dict = field(default_factory=dict)
+    """一次訓練的成果，系統用來預測的就是它"""
+
+    report: dict     # 成績報表
+    models: dict     # 模型，x 猜前後、y 猜左右、valid 猜是不是有效球
+    measured: dict   # 每組參數實測過的有效落點
+    spreads: tuple   # 落點在前後、左右各散開多寬
+    predicted: dict  # 每組參數當考卷時，模型猜的落點
 
     @property
     def run_id(self):
+        """這次訓練的編號"""
         return self.report["run_id"]
 
 
 @dataclass(frozen=True)
 class TrainingFile:
-    filename: str
-    upload_run_id: str
-    file_id: int
-    sha256: str | None = None
+    """一份已保存的 Excel，下次訓練會繼續用"""
 
-    def __post_init__(self):
-        if (str(UUID(self.upload_run_id)) != self.upload_run_id or
-                type(self.file_id) is not int or self.file_id < 1 or
-                not isinstance(self.filename, str) or not self.filename):
-            raise ValueError("已保存的訓練檔案資料不完整。")
+    filename: str       # 原本的檔名
+    upload_run_id: str  # 哪一次訓練上傳的
+    file_id: int        # 那一次的第幾份
+    sha256: str         # 檔案的指紋：內容一樣，指紋就一樣，用來找出重複的檔案
 
     def path(self, data_dir):
+        """
+        做什麼：算出這份檔案放在哪裡
+        輸入：data 資料夾的位置
+        輸出：檔案的位置，例如 data/uploads/訓練編號/1.xlsx
+        """
         return data_dir / "uploads" / self.upload_run_id / f"{self.file_id}.xlsx"
 
 
+# ==================================================
+#  第 3 區  讀寫檔案的小工具
+# ==================================================
+
+def is_run_id(name):
+    """
+    做什麼：看一段文字是不是訓練編號
+    輸入：文字，例如資料夾的名字
+    輸出：是訓練編號就是 True
+    """
+    try:
+        return str(UUID(name)) == name
+    except ValueError:
+        return False
+
+
 def read_json(path):
+    """
+    做什麼：讀一份 JSON 檔
+    輸入：檔案的位置
+    輸出：裡面的資料
+    """
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def retry_while_busy(action):
-    """防毒或搜尋索引剛好在讀同一個檔案時，Windows 會拒絕取代或改名，稍等再試就好。"""
-    for wait in (0.05, 0.1, 0.2, 0.4):
-        try:
-            return action()
-        except PermissionError:
-            time.sleep(wait)
-    return action()
+def write_json(path, payload):
+    """
+    做什麼：把資料存成一份 JSON 檔
+    輸入：
+        path     要存在哪裡
+        payload  要存的資料
+    輸出：沒有
+    """
+    text = json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False)
+    replace_file(path, text.encode())
 
 
 def replace_file(path, content):
-    """先寫暫存檔再一次取代，中途失敗時舊檔案仍然完整。暫存檔要放在同一磁碟區才能一次取代。"""
+    """
+    做什麼：把內容存成檔案，原本有舊檔就換掉
+    輸入：
+        path     要存在哪裡
+        content  要存的內容
+    輸出：沒有
+
+    先寫到暫存檔，寫完才一次換過去，所以中途失敗時，舊檔案還是好的。
+    """
     with NamedTemporaryFile(dir=path.parent, delete=False) as stream:
         temporary = Path(stream.name)
         try:
+            # 第 1 步：寫到同一個資料夾裡的暫存檔
             stream.write(content)
             stream.close()
-            retry_while_busy(lambda: temporary.replace(path))
+
+            # 第 2 步：用暫存檔換掉正式的檔案
+            move_when_free(temporary, path)
         finally:
+            # 第 3 步：不管成功還是失敗，都不留下暫存檔
             temporary.unlink(missing_ok=True)
 
 
-def write_json(path, payload):
-    replace_file(path, json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False).encode())
+def move_when_free(source, target):
+    """
+    做什麼：把檔案或資料夾搬到新的位置
+    輸入：
+        source  現在的位置
+        target  要搬去哪裡
+    輸出：沒有
+
+    防毒軟體剛好在讀同一個檔案時，Windows 會拒絕搬移，等一下再試就好。
+    """
+    # 第 1 步：被拒絕就等一下再試，一次比一次等久一點（單位是秒）
+    for seconds in (0.05, 0.1, 0.2, 0.4):
+        try:
+            source.replace(target)
+            return
+        except PermissionError:
+            time.sleep(seconds)
+
+    # 第 2 步：試最後一次，還是不行就會停下來報錯
+    source.replace(target)
 
 
-def save_uploads(data_dir, run_id, files):
-    directory = data_dir / "uploads" / run_id
-    directory.mkdir(parents=True)
-    sources = []
-    for number, (filename, stream) in enumerate(files, start=1):
-        path = directory / f"{number}.xlsx"
-        with path.open("wb") as destination:
-            shutil.copyfileobj(stream, destination)
-        sources.append(ExcelSource(number, filename, path))
-    write_json(directory / "sources.json", [
-        {"file_id": source.file_id, "filename": source.filename, "stored_as": source.path.name}
-        for source in sources
-    ])
-    return sources
-
-
-def file_hash(stream):
-    return file_digest(stream, "sha256").hexdigest()
-
-
-def with_training_files(pointer, files):
-    return {**pointer, "training_files": [asdict(file) for file in files]}
-
+# ==================================================
+#  第 4 區  保存上傳的 Excel
+# ==================================================
 
 def load_training_files(artifacts):
-    """讀取下次訓練要沿用的已保存檔案清單。"""
-    pointer_path = artifacts / "latest_success.json"
-    if not pointer_path.is_file():
+    """
+    做什麼：讀出已保存的 Excel 清單，下次訓練會繼續用
+    輸入：存放模型的資料夾
+    輸出：檔案清單，還沒訓練過就是空的
+    """
+    path = artifacts / "latest_success.json"
+    if not path.is_file():
         return []
-    pointer = read_json(pointer_path)
-    return [TrainingFile(**file) for file in pointer.get("training_files", [])]
+
+    files = []
+    for saved in read_json(path).get("training_files", []):
+        files.append(TrainingFile(**saved))  # ** 是照著名稱，把資料一個一個填進去
+    return files
 
 
 def clear_training_files(artifacts):
-    pointer_path = artifacts / "latest_success.json"
-    pointer = read_json(pointer_path) if pointer_path.is_file() else {"run_id": None}
-    write_json(pointer_path, with_training_files(pointer, []))
+    """
+    做什麼：清空已保存的 Excel 清單，下次訓練就重新開始（模型還在，照樣能預測）
+    輸入：存放模型的資料夾
+    輸出：沒有
+    """
+    # 第 1 步：還沒訓練過，就沒有東西要清
+    path = artifacts / "latest_success.json"
+    if not path.is_file():
+        return
+
+    # 第 2 步：只清空 Excel 清單，用哪一次的模型不變
+    latest = read_json(path)
+    latest["training_files"] = []
+    write_json(path, latest)
 
 
 def stage_training_files(data_dir, run_id, saved_files, uploads):
-    """按內容去重，僅保存新增的 Excel，並重新編排本批次的來源編號。
-
-    回傳（檔案清單, 本次要讀取的來源, 新增檔案的來源編號）；清單和來源的順序相同。
     """
+    做什麼：把之前的和新上傳的 Excel 排成一份清單，內容一樣的只留一份
+    輸入：
+        data_dir     data 資料夾的位置
+        run_id       這次訓練的編號
+        saved_files  之前保存的檔案
+        uploads      新上傳的檔案，每份是（檔名, 內容）
+    輸出：
+        files    全部的檔案，訓練成功後會存起來
+        sources  這次要讀的 Excel，順序和 files 一樣
+        new_ids  哪幾份是新上傳的
+    """
+    # 第 1 步：之前保存的檔案，不見的和內容重複的不要
     files = []
     seen = set()
-    for file in saved_files:
-        path = file.path(data_dir)
-        if not path.is_file():
-            continue
-        digest = file.sha256
-        if digest is None:
-            with path.open("rb") as stream:
-                digest = file_hash(stream)
-        if digest not in seen:
-            seen.add(digest)
-            files.append(replace(file, sha256=digest))
+    for saved in saved_files:
+        if saved.path(data_dir).is_file() and saved.sha256 not in seen:
+            seen.add(saved.sha256)
+            files.append(saved)
+    old_total = len(files)
 
+    # 第 2 步：新上傳的檔案，內容和別份一樣的也不要
     new_uploads = []
-    digests = []
+    new_digests = []
     for filename, stream in uploads:
-        stream.seek(0)
-        digest = file_hash(stream)
+        stream.seek(0)  # 回到檔案開頭再讀
+        digest = file_digest(stream, "sha256").hexdigest()
         if digest not in seen:
             seen.add(digest)
             stream.seek(0)
             new_uploads.append((filename, stream))
-            digests.append(digest)
+            new_digests.append(digest)
 
-    new_sources = save_uploads(data_dir, run_id, new_uploads) if new_uploads else []
-    new_files = [
-        TrainingFile(source.filename, run_id, source.file_id, digest)
-        for source, digest in zip(new_sources, digests, strict=True)
-    ]
-    files.extend(new_files)
-    sources = [
-        ExcelSource(index, file.filename, file.path(data_dir))
-        for index, file in enumerate(files, start=1)
-    ]
-    return files, sources, {source.file_id for source in sources[len(files) - len(new_files):]}
+    # 第 3 步：把新檔案存進資料夾，加到清單後面
+    if new_uploads:
+        new_sources = save_uploads(data_dir, run_id, new_uploads)
+        for source, digest in zip(new_sources, new_digests):
+            files.append(TrainingFile(source.filename, run_id, source.file_id, digest))
 
+    # 第 4 步：從 1 開始重新編號，這次訓練就用這個編號分辨球來自哪份檔案
+    sources = []
+    new_ids = set()
+    for file in files:
+        number = len(sources) + 1
+        sources.append(ExcelSource(number, file.filename, file.path(data_dir)))
+        if number > old_total:
+            new_ids.add(number)
+
+    return files, sources, new_ids
+
+
+def save_uploads(data_dir, run_id, uploads):
+    """
+    做什麼：把新上傳的 Excel 存進資料夾
+    輸入：
+        data_dir  data 資料夾的位置
+        run_id    這次訓練的編號，也是新資料夾的名字
+        uploads   要存的檔案，每份是（檔名, 內容）
+    輸出：存好的檔案，有編號、檔名和位置
+    """
+    directory = data_dir / "uploads" / run_id
+    directory.mkdir(parents=True)
+
+    # 第 1 步：照順序存成 1.xlsx、2.xlsx……
+    sources = []
+    notes = []
+    for filename, stream in uploads:
+        number = len(sources) + 1
+        path = directory / f"{number}.xlsx"
+        with path.open("wb") as copy:
+            shutil.copyfileobj(stream, copy)
+
+        sources.append(ExcelSource(number, filename, path))
+        notes.append({"file_id": number, "filename": filename, "stored_as": path.name})
+
+    # 第 2 步：另外記下每份檔案原本叫什麼名字
+    write_json(directory / "sources.json", notes)
+    return sources
+
+
+# ==================================================
+#  第 5 區  改正過的檔案、重測過的球
+# ==================================================
 
 def replaced_files(sources, balls, new_ids):
-    """找出這次上傳取代了哪些舊檔案，回傳 {舊檔案的來源編號: 給使用者看的說明}。
+    """
+    做什麼：看新上傳的檔案，是不是某份舊檔案改正後的版本
+    輸入：
+        sources  全部的檔案
+        balls    全部的球
+        new_ids  哪幾份是新上傳的
+    輸出：被取代的舊檔案，例如 {1: {"old": "第一批.xlsx", "new": "改正版.xlsx"}}
 
     舊的不拿掉，改正前的紀錄就會留在教材裡，和改正後的互相矛盾。
-    平常要整列（測試編號、四參數和落點）相同才算同一列，改了檔名也認得出來；檔名相同時只比四參數，落點改了很多也算。
-    只有檔名相同不算取代：每一輪的補測檔案可能都叫同一個名字，但測的是不同的參數。
+    只有檔名相同不算：每次補測的檔案可能都叫同一個名字，但測的是不同的參數。
     """
+    # 第 1 步：把球照每一列分好，記下四個參數、測試編號和落點
     rows = {}
     for ball in balls:
-        rows.setdefault((ball.file_id, ball.sheet, ball.row), [ball.parameters, ball.test_id]).append(
-            (ball.serve, ball.landing)
-        )
-    settings, contents = ({source.file_id: Counter() for source in sources} for _ in range(2))
-    for (file_id, *_), row in rows.items():
-        settings[file_id][row[0]] += 1
+        place = (ball.file_id, ball.sheet, ball.row)
+        if place not in rows:
+            rows[place] = [ball.parameters, ball.test_id]
+        rows[place].append((ball.serve, ball.landing))
+
+    # 第 2 步：每份檔案數一數，有哪些參數、哪些內容
+    parameters = {}
+    contents = {}
+    for source in sources:
+        parameters[source.file_id] = Counter()
+        contents[source.file_id] = Counter()
+    for place, row in rows.items():
+        file_id = place[0]
+        parameters[file_id][row[0]] += 1
         contents[file_id][tuple(row)] += 1
 
+    # 第 3 步：拿每份舊檔案和每份新檔案比，看有多少列相同
     replaced = {}
     for old in sources:
         for new in sources:
             if old.file_id in new_ids or new.file_id not in new_ids:
                 continue
-            same_name = old.filename.casefold() == new.filename.casefold()
-            before, after = ((settings if same_name else contents)[source.file_id] for source in (old, new))
-            if (before & after).total() > SAME_FILE_SHARE * before.total():
+
+            # 檔名相同就只比參數，落點改了很多也認得；檔名不同要整列都相同才算
+            if old.filename.casefold() == new.filename.casefold():
+                before = parameters[old.file_id]
+                after = parameters[new.file_id]
+            else:
+                before = contents[old.file_id]
+                after = contents[new.file_id]
+
+            same = before & after
+            if same.total() > SAME_FILE_SHARE * before.total():
                 replaced[old.file_id] = {"old": old.filename, "new": new.filename}
+
     return replaced
 
 
 def use_retests(balls, counts, new_ids):
-    """重測過的列只用重測的結果，拿掉原本那一列；還沒測的列沒有球，原本的紀錄照舊。
-
-    檔名、列號和四參數都相同才換，原本的檔案重新排過時才不會拿錯列。
-    每一列都換，不看重測的結果像不像模型猜的：只換猜得中的，成績會虛高。
-    回傳（要用的球, 球數統計, 這次上傳的重測檔換掉幾列、有幾列找不到原本的紀錄）。
     """
-    def place(ball):
-        return (ball.filename.casefold(), ball.row), ball.parameters
+    做什麼：重測過的列只用重測的結果，拿掉原本那一列
+    輸入：
+        balls    全部的球
+        counts   球數統計
+        new_ids  哪幾份檔案是新上傳的
+    輸出：要用的球、重新數過的統計，和這次的重測檔換掉幾列、有幾列找不到
 
-    retested = {(ball.replaces, ball.parameters) for ball in balls if ball.replaces}
-    kept = [ball for ball in balls if place(ball) not in retested]
-    old_rows = {(ball.file_id, ball.sheet, ball.row) for ball in balls if place(ball) in retested}
+    檔名、列號和四個參數都相同才換，原本的檔案重新排過時，才不會拿錯列。
+    每一列都換，不看重測的結果像不像模型猜的：只換猜得中的，成績會虛高。
+    """
+    # 第 1 步：整理出要換掉哪些列，這次新上傳的另外記一份
+    targets = set()
+    new_targets = set()
+    for ball in balls:
+        if ball.replaces is None:
+            continue
 
-    valid = sum(is_valid(ball.landing) for ball in kept)
+        target = (ball.replaces, ball.parameters)
+        targets.add(target)
+        if ball.file_id in new_ids:
+            new_targets.add(target)
+
+    # 第 2 步：要換掉的列拿掉，其他的球留著
+    kept = []
+    found = set()
+    old_rows = set()
+    for ball in balls:
+        place = ((ball.filename.casefold(), ball.row), ball.parameters)
+        if place in targets:
+            found.add(place)
+            old_rows.add((ball.file_id, ball.sheet, ball.row))
+        else:
+            kept.append(ball)
+
+    # 第 3 步：重新數球，每拿掉一列就少五顆
     total = counts["total_balls"] - 5 * len(old_rows)
-    counts = {
-        "total_balls": total, "valid_balls": valid, "invalid_balls": len(kept) - valid, "missing_balls": total - len(kept),
+    valid = 0
+    for ball in kept:
+        if is_valid(ball.landing):
+            valid += 1
+    new_counts = {
+        "total_balls": total,
+        "valid_balls": valid,
+        "invalid_balls": len(kept) - valid,
+        "missing_balls": total - len(kept),
     }
-    new = {(ball.replaces, ball.parameters) for ball in balls if ball.replaces and ball.file_id in new_ids}
-    found = len(new & {place(ball) for ball in balls})
-    return kept, counts, {"found": found, "missing": len(new) - found}
+
+    # 第 4 步：算這次的重測檔，換掉幾列、有幾列找不到原本的紀錄
+    found_rows = len(new_targets & found)
+    missing_rows = len(new_targets) - found_rows
+    return kept, new_counts, {"found": found_rows, "missing": missing_rows}
 
 
-def load_predictions(path, expected_balls):
-    """讀取逐折驗證紀錄，回傳每組四參數的實測落點、落點在兩軸散開的寬度，以及每組四參數當時的預測。"""
-    with path.open(encoding="utf-8-sig", newline="") as stream:
-        reader = csv.DictReader(stream)
-        if "ball_id" not in (reader.fieldnames or []):
-            raise ValueError("逐折驗證紀錄不完整。")
-        rows = list(reader)
-    ball_ids = [row["ball_id"] for row in rows]
-    if len(ball_ids) != expected_balls or len(set(ball_ids)) != len(ball_ids) or not all(ball_ids):
-        raise ValueError("逐折驗證紀錄的球數或唯一球號不符。")
-    measured, predicted = {}, {}
-    for row in rows:
-        parameters = tuple(int(row[key]) for key in PARAMETER_KEYS)
-        measured.setdefault(parameters, []).append((int(row["actual_x"]), int(row["actual_y"])))
-        predicted[parameters] = float(row["predicted_x"]), float(row["predicted_y"])
-    spreads = tuple(
-        landing_spread([float(row[f"predicted_{axis}"]) for row in rows], [int(row[f"actual_{axis}"]) for row in rows])
-        for axis in "xy"
-    )
-    return measured, spreads, predicted
-
-
-def check_model(model, name, expected_type, type_name):
-    if not expected_type(model):
-        raise ValueError(f"{name}須為{type_name}。")
-    check_is_fitted(model)
-    if model.n_features_in_ != len(PARAMETER_KEYS):
-        raise ValueError(f"{name}的輸入參數數目不符。")
-
-
-def load_bundle(directory, run_id):
-    """載入一份訓練成果，內容不完整或版本不符時拒絕載入。"""
-    report = read_json(directory / "report.json")
-    if not isinstance(report, dict):
-        raise ValueError("訓練報表須為 JSON 物件。")
-    if type(report.get("report_version")) is not int or report["report_version"] not in SUPPORTED_REPORT_VERSIONS:
-        raise ValueError(f"不支援的報表版本（{report.get('report_version')}），請重新訓練。")
-    if report["run_id"] != run_id or report["scikit_learn_version"] != sklearn.__version__:
-        raise ValueError("訓練批次或 scikit-learn 版本不符。")
-    landings = load_predictions(directory / "fold_predictions.csv", report["data"]["training_balls"])
-    models = {axis: joblib.load(directory / f"model_{axis}.joblib") for axis in "xy"}
-    for axis, model in models.items():
-        check_model(model, f"{axis.upper()} 軸模型", is_regressor, "迴歸模型")
-    if (report.get("validity") or {}).get("available"):
-        model = joblib.load(directory / "model_valid.joblib")
-        check_model(model, "有效球機率模型", is_classifier, "分類模型")
-        if not set(model.classes_) <= {0, 1}:
-            raise ValueError("有效球機率模型的類別不符。")
-        models["valid"] = model
-    return PublishedRun(report, models, *landings)
-
+# ==================================================
+#  第 6 區  保存訓練好的模型
+# ==================================================
 
 def publish(artifacts, run_id, models, records, report, training_files):
+    """
+    做什麼：保存這次訓練的成果，之後就用它來預測
+    輸入：
+        artifacts       存放模型的資料夾
+        run_id          這次訓練的編號
+        models          訓練好的模型
+        records         每顆球當考卷時的紀錄
+        report          成績報表
+        training_files  這次用到的 Excel，下次訓練會繼續用
+    輸出：這次的成果，是從存好的檔案讀回來的，確定重開系統後也讀得到
+    """
+    # 先放在暫存資料夾，全部都沒問題才搬到正式的位置，中途失敗就不會留下壞掉的模型
     with TemporaryDirectory(dir=artifacts, prefix=".staging-") as name:
-        staging = Path(name)
-        bundle = staging / run_id
+        bundle = Path(name) / run_id
         bundle.mkdir()
+
+        # 第 1 步：存模型（compress 是壓縮，數字越大檔案越小、存得越慢）
         for axis, model in models.items():
             joblib.dump(model, bundle / f"model_{axis}.joblib", compress=3)
-        with (bundle / "fold_predictions.csv").open("w", encoding="utf-8-sig", newline="") as stream:
+
+        # 第 2 步：存每顆球的紀錄，用 Excel 也打得開
+        path = bundle / "fold_predictions.csv"
+        with path.open("w", encoding="utf-8-sig", newline="") as stream:
             writer = csv.DictWriter(stream, fieldnames=records[0].keys())
             writer.writeheader()
             writer.writerows(records)
-        write_json(bundle / "report.json", {
-            **report,
-            "report_version": REPORT_VERSION,
-            "scikit_learn_version": sklearn.__version__,
-        })
-        published = load_bundle(bundle, run_id)
-        retry_while_busy(lambda: bundle.rename(artifacts / run_id))
-    # 同一次原子替換提交模型和訓練清單，重啟時兩者會來自同一批次。
-    write_json(artifacts / "latest_success.json", with_training_files({"run_id": run_id}, training_files))
+
+        # 第 3 步：存報表，順便記下版本，之後讀的時候用來確認讀不讀得懂
+        full_report = dict(report)
+        full_report["report_version"] = REPORT_VERSION
+        full_report["scikit_learn_version"] = sklearn.__version__
+        write_json(bundle / "report.json", full_report)
+
+        # 第 4 步：馬上讀一次，確認存好的檔案沒有問題，再搬到正式的位置
+        published = load_bundle(bundle)
+        move_when_free(bundle, artifacts / run_id)
+
+    # 第 5 步：記下現在用這一次的模型。模型和 Excel 清單寫在同一個檔案，才不會對不上
+    files = []
+    for file in training_files:
+        files.append(asdict(file))
+    write_json(artifacts / "latest_success.json", {"run_id": run_id, "training_files": files})
+
+    # 第 6 步：刪掉太舊的模型
     prune_old_runs(artifacts, run_id)
     return published
 
 
 def prune_old_runs(artifacts, current_run_id):
-    """刪除較舊的模型資料夾；只動以 run_id 命名的資料夾，刪不掉時留到下次再試。"""
-    runs = []
+    """
+    做什麼：刪掉太舊的模型，避免硬碟越用越滿
+    輸入：
+        artifacts       存放模型的資料夾
+        current_run_id  正在使用的是哪一次，這一份不會刪
+    輸出：沒有；刪不掉的，下次再試
+    """
+    # 第 1 步：找出其他次的模型，資料夾的名字是訓練編號才算
+    old_runs = []
     for path in artifacts.iterdir():
-        try:
-            if path.is_dir() and str(UUID(path.name)) == path.name:
-                runs.append(path)
-        except ValueError:
-            continue
-    runs.sort(key=lambda path: (path.name == current_run_id, path.stat().st_mtime), reverse=True)
-    for path in runs[KEEP_RUNS:]:
+        if path.is_dir() and is_run_id(path.name) and path.name != current_run_id:
+            old_runs.append((path.stat().st_mtime, path))
+
+    # 第 2 步：由新到舊排好，留下最近幾份（正在使用的也算一份），其他的刪掉
+    old_runs.sort(reverse=True)
+    for _saved_time, path in old_runs[KEEP_RUNS - 1:]:
         shutil.rmtree(path, ignore_errors=True)
 
 
+# ==================================================
+#  第 7 區  讀回訓練好的模型
+# ==================================================
+
 def load_latest(artifacts):
-    pointer = artifacts / "latest_success.json"
-    if not pointer.is_file():
+    """
+    做什麼：讀出現在要用的模型，系統一啟動就會做
+    輸入：存放模型的資料夾
+    輸出：那一次訓練的成果，還沒訓練過就是 None
+    """
+    path = artifacts / "latest_success.json"
+    if not path.is_file():
         return None
-    run_id = read_json(pointer)["run_id"]
-    if run_id is None:
-        return None
-    run_id = str(UUID(run_id))
-    return load_bundle(artifacts / run_id, run_id)
+    return load_bundle(artifacts / read_json(path)["run_id"])
+
+
+def load_bundle(directory):
+    """
+    做什麼：讀出一次訓練的成果
+    輸入：放在哪個資料夾
+    輸出：那一次訓練的成果
+    """
+    # 第 1 步：讀報表。程式或機器學習工具的版本和訓練時不同，模型就不能用，要重新訓練
+    report = read_json(directory / "report.json")
+    if report["report_version"] != REPORT_VERSION:
+        raise ValueError("模型是舊版的程式訓練的，請重新訓練。")
+    if report["scikit_learn_version"] != sklearn.__version__:
+        raise ValueError("scikit-learn 的版本和訓練時不同，請重新訓練。")
+
+    # 第 2 步：讀每顆球當考卷時的紀錄
+    measured, spreads, predicted = load_predictions(directory / "fold_predictions.csv")
+
+    # 第 3 步：讀模型。全部都是有效球時，不會有 valid 那一個
+    names = ["x", "y"]
+    if report["validity"]["available"]:
+        names.append("valid")
+    models = {}
+    for name in names:
+        models[name] = joblib.load(directory / f"model_{name}.joblib")
+
+    return PublishedRun(report, models, measured, spreads, predicted)
+
+
+def load_predictions(path):
+    """
+    做什麼：讀每顆球當考卷時的紀錄，照參數整理好
+    輸入：紀錄放在哪裡
+    輸出：
+        measured   每組參數實測過的落點
+        spreads    落點在前後、左右各散開多寬
+        predicted  每組參數當考卷時，模型猜的落點
+    """
+    # 第 1 步：把整份表格讀進來
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+
+    # 第 2 步：同一組參數的球放在一起
+    measured = {}
+    predicted = {}
+    for row in rows:
+        parameters = (
+            int(row["angle"]), int(row["position"]), int(row["spin"]), int(row["strength"]),
+        )
+        if parameters not in measured:
+            measured[parameters] = []
+        measured[parameters].append((int(row["actual_x"]), int(row["actual_y"])))
+        predicted[parameters] = (float(row["predicted_x"]), float(row["predicted_y"]))
+
+    # 第 3 步：估計落點在前後、左右各散開多寬
+    spreads = []
+    for axis in ("x", "y"):
+        guesses = []
+        cells = []
+        for row in rows:
+            guesses.append(float(row[f"predicted_{axis}"]))
+            cells.append(int(row[f"actual_{axis}"]))
+        spreads.append(landing_spread(guesses, cells))
+
+    return measured, tuple(spreads), predicted
