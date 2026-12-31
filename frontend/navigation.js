@@ -27,8 +27,6 @@ const views = [
   },
 ];
 for (const view of views) view.page = byId(view.id);
-// 網址沒有指定時先開哪一頁：系統是第一頁，公開網站是落點預測（見 site_page.py）。
-const homeView = views.find((view) => view.id === document.body.dataset.home) ?? views[0];
 
 function markCurrentLinks(view) {
   for (const item of views) {
@@ -212,8 +210,9 @@ function rehearsePageTurn() {
 // 這一頁是不是還開著，也沒有正要換走。答案晚到、人已經去別頁時，不能再捲動畫面：捲走的會是別頁。
 const isStaying = (page) => page === (pageTurn?.landing?.view ?? activeView)?.page;
 
+// 網址沒有指定是哪一頁時，先開第一頁。
 function viewFromLocation() {
-  return views.find((view) => window.location.hash === "#" + view.id) ?? homeView;
+  return views.find((view) => window.location.hash === "#" + view.id) ?? views[0];
 }
 
 function updateAddress(view) {
