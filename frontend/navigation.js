@@ -207,6 +207,9 @@ function rehearsePageTurn() {
   return true;
 }
 
+// 這一頁是不是還開著，也沒有正要換走。答案晚到、人已經去別頁時，不能再捲動畫面：捲走的會是別頁。
+const isStaying = (page) => page === (pageTurn?.landing?.view ?? activeView)?.page;
+
 function viewFromLocation() {
   return views.find((view) => window.location.hash === "#" + view.id) ?? homeView;
 }
@@ -245,6 +248,7 @@ function openView(view) {
 
 // 已經在這一頁又按一次，或是點標題：滑回頂端。
 function returnToTop() {
+  stopRolling();
   window.scrollTo({ top: 0, behavior: reduceMotion.matches ? "instant" : "smooth" });
   activeView.heading.focus({ preventScroll: true });
 }

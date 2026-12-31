@@ -27,7 +27,6 @@ const ballMode = byId("ball-mode");
 const ballPanes = { random: byId("random-ball"), manual: byId("manual-ball") };
 const strengthKnob = byId("ball-strength");
 const spinKnob = byId("ball-spin");
-const spinDial = byId("spin-dial");
 const targetAnswer = byId("target-answer");
 const targetResult = byId("target-result");
 const targetBar = targetResult.querySelector(".axis-chart-bar");
@@ -172,15 +171,9 @@ function swapText(element, text) {
   if (empty && text) reveal(element, { distance: 0 });
 }
 
-const strengthPlace = (strength) => (strength - 1) / (strengthKnob.max - 1);
-const spinAngle = (spin) => (spin - 1) * SPIN_DEGREES;
-
-// 圓環上的球轉到哪裡：從現在的位置走比較近的那一邊，過了正上方也不會倒轉一整圈。
-let dialAngle = 0;
-function turnDial(angle) {
-  dialAngle += ((angle - dialAngle) % 360 + 540) % 360 - 180;
-  byId("dial-arm").style.rotate = dialAngle + "deg";
-}
+// 滑桿和圓環怎麼動寫在 knob.js；這裡只管選了幾號、那是什麼球。
+const strengthSlider = createSlider(ballStage.querySelector(".strength"));
+const spinDial = createDial(ballStage.querySelector(".spin"), { degrees: SPIN_DEGREES, snap: DIAL_SNAP });
 
 function renderKnobs() {
   const spin = spinKnob.valueAsNumber;
@@ -188,7 +181,6 @@ function renderKnobs() {
   setText(byId("strength-number"), String(strength));
   setText(byId("strength-name"), speedName(strength));
   strengthKnob.setAttribute("aria-valuetext", `${strength}，${speedName(strength)}`);
-  byId("strength-lane").style.setProperty("--at", strengthPlace(strength));
   setText(byId("spin-number"), String(spin));
   setText(byId("spin-name"), spinName(spin));
   spinKnob.setAttribute("aria-valuetext", `${spin}，${spinName(spin)}`);
@@ -241,8 +233,8 @@ function renderGiven() {
     swapText(element, String(texts[name]));
     element.classList.toggle("is-changed", nearest && name in confirmedBall && confirmedBall[name] !== shownAnswer[name]);
   }
-  byId("nearest-strength").style.setProperty("--at", strengthPlace(strength));
-  byId("nearest-spin").style.rotate = spinAngle(spin) + "deg";
+  byId("nearest-strength").style.translate = strengthSlider.at(strength);
+  byId("nearest-spin").style.rotate = spinDial.at(spin);
 }
 
 // 還給不出答案的原因。
@@ -262,7 +254,7 @@ function renderDrawnBall() {
 }
 
 // 整個換成現在的格子和球種，球落到桌上。aim 算出畫面要捲到哪裡，不給就不捲。
-function renderTarget(aim = (seen) => seen) {
+function renderTarget(aim) {
   const { mode } = ballStage.dataset;
   targetView.classList.remove("is-waiting");
   if (mode === "random" && cellTable?.total) {
@@ -281,10 +273,10 @@ function renderTarget(aim = (seen) => seen) {
   if (changed) {
     // 有答案之前，球先停在選好的那一格中間。
     const look = chosenCell && { target: chosenCell, chances: shownAnswer?.chances, place: shownAnswer?.place ?? (cellTable && chosenCell) };
-    if (look?.place) targetCourt.show(look, aim(window.scrollY));
+    if (look?.place) targetCourt.show(look, aim?.(window.scrollY));
     else targetCourt.set(look);
   }
-  glide(targetAnswer, aim);
+  if (aim) glide(targetAnswer, aim);
 }
 
 // ---- 捲到看得見 ----
@@ -327,7 +319,7 @@ function aimConfirmed(seen) {
 
 const cellOf = (button) => targetCourt.cells.find(({ cell }) => cell === button);
 
-async function chooseCell({ x, y }) {
+async function chooseCell({ x, y }, aim) {
   const revision = ++targetRevision;
   const isLatest = () => revision === targetRevision;
   const again = chosenCell?.x === x && chosenCell.y === y;
@@ -357,7 +349,7 @@ async function chooseCell({ x, y }) {
   } finally {
     clearTimeout(waiting);
   }
-  renderTarget(aimCell);
+  renderTarget(aim);
 }
 
 targetBoard.addEventListener("click", ({ target }) => {
@@ -365,7 +357,7 @@ targetBoard.addEventListener("click", ({ target }) => {
   if (!chosen) return;
   // 同一格再點一次，答案不變；上次沒載入成功的才重來。
   const same = chosen.x === chosenCell?.x && chosen.y === chosenCell.y;
-  if (!same || !cellTable) chooseCell(chosen);
+  if (!same || !cellTable) chooseCell(chosen, aimCell);
 });
 
 // 滑鼠移過、手指碰到、鍵盤走到哪一格，就先下載那一格的答案，真的選了通常已經到了。
@@ -423,74 +415,12 @@ confirmButton.addEventListener("click", () => {
   renderTarget(aimConfirmed);
 });
 
-strengthKnob.addEventListener("input", renderKnobs);
-// 圓環用手轉；它底下藏著一條看不見的滑桿，鍵盤和報讀軟體用的是那一條。
-spinKnob.addEventListener("input", () => {
-  turnDial(spinAngle(spinKnob.valueAsNumber));
-  renderKnobs();
-});
-
-const dialRim = spinDial.querySelector(".dial-rim");
-
-// 球跟著手指走，數字跟著球走。靠近正上、正左、正下、正右就吸過去，不然只有一號寬的正上旋很難轉到。
-function followDial({ clientX, clientY }) {
-  const { left, top, width, height } = boxOf(dialRim);
-  let angle = (Math.atan2(clientX - left - width / 2, top + height / 2 - clientY) * 180 / Math.PI + 360) % 360;
-  const straight = Math.round(angle / 90) * 90;
-  if (Math.abs(angle - straight) < DIAL_SNAP) angle = straight % 360;
-  turnDial(angle);
-  const spin = Math.min(Math.round(angle / SPIN_DEGREES) + 1, Number(spinKnob.max));
-  if (spin === spinKnob.valueAsNumber) return;
-  spinKnob.value = spin;
-  renderKnobs();
-}
-
-dialRim.addEventListener("pointerdown", (event) => {
-  if (!event.isPrimary || event.button !== 0) return;
-  dialRim.setPointerCapture(event.pointerId);
-  spinDial.classList.add("is-held");
-  followDial(event);
-});
-dialRim.addEventListener("pointermove", (event) => {
-  if (dialRim.hasPointerCapture(event.pointerId)) followDial(event);
-});
-dialRim.addEventListener("lostpointercapture", () => {
-  spinDial.classList.remove("is-held");
-  turnDial(spinAngle(spinKnob.valueAsNumber));
-});
-
-// 加減鈕：按一下差一號，按住就一直走。旋球是一圈，最後一號再加就回到第一號；強度到頂就停。
-function stepKnob(knob, step) {
-  const last = Number(knob.max);
-  const next = knob.valueAsNumber + step;
-  knob.value = knob === spinKnob ? (next + last - 1) % last + 1 : next;
-  knob.dispatchEvent(new Event("input"));
-}
-
-for (const button of ballStage.querySelectorAll(".step")) {
-  const knob = button.parentElement.querySelector("input");
-  let repeating = 0;
-  const press = (wait) => {
-    stepKnob(knob, Number(button.value));
-    repeating = setTimeout(press, wait, 70);
-  };
-  button.addEventListener("pointerdown", (event) => {
-    if (!event.isPrimary || event.button !== 0) return;
-    button.setPointerCapture(event.pointerId);
-    press(400);
-  });
-  button.addEventListener("lostpointercapture", () => clearTimeout(repeating));
-  // 報讀軟體按的時候只有 click，沒有按下和放開。
-  button.addEventListener("click", ({ detail }) => {
-    if (!detail) stepKnob(knob, Number(button.value));
-  });
-}
-
+for (const knob of [strengthKnob, spinKnob]) knob.addEventListener("input", renderKnobs);
 renderKnobs();
 
 // ---- 開始使用 ----
 
-// 換了新的答案表也會再呼叫一次：選好的格子照新的重來。
+// 換了新的答案表也會再呼叫一次：選好的格子照新的重來，畫面不動。
 function enableTargets() {
   if (!table.chances || !table.targets_sha256) {
     disableTargets("重新訓練一次，才有答案可以查");
@@ -503,15 +433,13 @@ function enableTargets() {
   else renderTarget();
 }
 
+// 暫時給不出答案。選好的格子和球種都留著，等一下照新的答案重來。
 function disableTargets(message, error = false) {
+  if (targetNotice?.message === message && !cellTable) return;
   targetRevision++;
   targetNotice = { message, error };
-  chosenCell = null;
   cellTable = null;
   confirmButton.disabled = true;
-  for (const { cell } of targetCourt.cells) {
-    cell.disabled = true;
-    cell.setAttribute("aria-pressed", "false");
-  }
+  for (const { cell } of targetCourt.cells) cell.disabled = true;
   renderTarget();
 }

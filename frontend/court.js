@@ -69,22 +69,23 @@ function createCourt(root, makeCell) {
   }
 
   // 球從球網那側落下、彈兩下停住；碰到桌面時擴散一圈，格子同時亮起來（延遲寫在 CSS）。
+  // 照真的落體來走：往下越來越快、往上越來越慢；每碰一次桌面速度剩 0.45 倍，所以彈起的高度剩 0.2 倍、時間剩 0.45 倍。
   function dropBall() {
     if (!canAnimate(ball)) return;
     stopAnimations(ball);
-    const fall = "cubic-bezier(0.5, 0, 0.9, 0.6)";
-    const rise = "cubic-bezier(0.1, 0.4, 0.5, 1)";
-    // 百分比以球自己的大小為準，不必先量球有多大。
-    const height = (balls) => `-50% ${-50 - balls * 100}%`;
+    const fall = "cubic-bezier(0.333, 0, 0.667, 0.333)";
+    const rise = "cubic-bezier(0.333, 0.667, 0.667, 1)";
+    // 高度用球的大小算，百分比以球自己為準，不必先量球有多大；越高離眼睛越近，看起來越大。
+    const height = (balls) => ({ translate: `-50% ${-50 - balls * 100}%`, scale: 1 + balls / 12 });
     animate(ball, [
-      { translate: height(6), scale: 1.5, opacity: 0, easing: fall },
+      { ...height(6), opacity: 0, easing: fall },
       { opacity: 1, offset: 0.2 },
-      { translate: height(0), scale: 1, offset: 0.42, easing: rise },
-      { translate: height(1.1), scale: 1.12, offset: 0.62, easing: fall },
-      { translate: height(0), scale: 1, offset: 0.8, easing: rise },
-      { translate: height(0.25), scale: 1.03, offset: 0.9, easing: fall },
-      { translate: height(0), scale: 1, opacity: 1 },
-    ], "effects", { duration: 700, easing: "linear" });
+      { ...height(0), offset: 0.434, easing: rise },
+      { ...height(1.215), offset: 0.629, easing: fall },
+      { ...height(0), offset: 0.824, easing: rise },
+      { ...height(0.246), offset: 0.912, easing: fall },
+      { ...height(0), opacity: 1 },
+    ], "effects", { duration: 668, easing: "linear" });
     animate(ball, { scale: [0.6, 3.4], opacity: [0.9, 0] }, "effects",
       { pseudoElement: "::after", delay: 290, duration: 520 });
   }

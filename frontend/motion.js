@@ -250,14 +250,15 @@ function foldOn(page) {
 // 打開或收起一段。打開時，呼叫前版面就要排成打開的樣子；收起來則由 close 在滑完之後才真的收。
 // aim(現在看到的捲動位置, 是否要打開) 回傳滑完後要捲到哪裡。space 是多出來的高度，不給就自己量。
 function fold(node, opening, { aim = (seen) => seen, close = () => {}, beside = [], space } = {}) {
+  const page = node.closest(".workspace");
   if (!canAnimate(node)) {
     finishFolds();
     if (!opening) close();
-    window.scrollTo(0, aim(window.scrollY, opening));
+    if (isStaying(page)) window.scrollTo(0, aim(window.scrollY, opening));
     return;
   }
-  foldOn(node.closest(".workspace"));
-  folding.aim = (seen) => aim(seen, opening);
+  foldOn(page);
+  folding.aim = (seen) => isStaying(page) ? aim(seen, opening) : seen;
   node.classList.toggle("is-closing", !opening);
   folds.set(node, { node, hidden: null, wasOpen: !opening, ...folds.get(node), opening, close, beside, fixedSpace: space });
   // 同一格裡可能有好幾段要動（例如選好「有效球」：選項收起、座標欄打開），等這一格的都到齊再一起算。
@@ -266,11 +267,13 @@ function fold(node, opening, { aim = (seen) => seen, close = () => {}, beside = 
 
 // 只捲動畫面，不開合任何東西。
 function glide(node, aim) {
+  const page = node.closest(".workspace");
+  if (!isStaying(page)) return;
   if (!canAnimate(node)) {
     window.scrollTo(0, aim(window.scrollY));
     return;
   }
-  foldOn(node.closest(".workspace"));
+  foldOn(page);
   folding.aim = aim;
   folding.frame ||= requestAnimationFrame(playFolds);
 }
@@ -590,6 +593,12 @@ const wheel = { roll: createSpring(0, wheelResponse, 1, 0.5), frame: 0, last: 0,
 const rollsInside = (box, step) => box && box.scrollHeight > box.clientHeight &&
   (step < 0 ? box.scrollTop > 0 : box.scrollTop + box.clientHeight < box.scrollHeight - 1);
 
+// 畫面要捲去別的地方了，滾輪就讓開。
+function stopRolling() {
+  cancelAnimationFrame(wheel.frame);
+  wheel.frame = 0;
+}
+
 function rollStep(now) {
   const { roll } = wheel;
   wheel.frame = 0;
@@ -622,6 +631,8 @@ function rollPage(event) {
   event.preventDefault();
   const { roll } = wheel;
   if (!wheel.frame) {
+    // 瀏覽器正在捲的（例如點了標題，還在回頂端的路上）先停下來，才接得住。
+    window.scrollTo(0, window.scrollY);
     Object.assign(roll, { value: window.scrollY, velocity: 0, target: window.scrollY });
     Object.assign(wheel, { seen: window.scrollY, last: performance.now(), frame: requestAnimationFrame(rollStep) });
   }

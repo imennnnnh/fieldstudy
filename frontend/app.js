@@ -34,13 +34,21 @@ let reviewedRun = null;
 let tableRun = null;
 let polling = null;
 let pollTimer;
+// 伺服器沒有回應：電腦上的程式關掉了，或是手機連不到電腦。
+let offline = false;
 
 // ---- 和伺服器溝通 ----
 
 const activeJob = (job) => job.status === "uploading" || job.status === "running";
 
 async function api(path, options) {
-  const response = await fetch(path, options);
+  const response = await fetch(path, options).catch((error) => {
+    console.error(error);
+    offline = true;
+    updateButtons();
+    throw new Error("連不到系統，請確認電腦上的程式還開著");
+  });
+  offline = false;
   const isJson = response.headers.get("content-type")?.includes("application/json");
   const payload = isJson ? await response.json() : null;
   if (!response.ok || !payload) {
@@ -77,7 +85,8 @@ function updateButtons() {
   setText(trainButton, !files.files.length && canRetrain ? "用已保存的檔案重新訓練" : "啟動訓練");
   clearTraining.disabled = files.disabled || lastJobStatus === null || !(savedTrainingCount || files.files.length);
 
-  if (latestRun && latestRun === displayedRun) showModelState("ready", "已就緒");
+  if (offline) showModelState("unavailable", "連不到系統");
+  else if (latestRun && latestRun === displayedRun) showModelState("ready", "已就緒");
   else if (latestRun) showModelState("checking", "載入中…");
   else if (lastJobStatus === "completed") showModelState("unavailable", "尚未就緒");
   else if (trainingActive || submitting) showModelState("training", "訓練中");
@@ -251,7 +260,7 @@ async function refreshTargets(job) {
 function scheduleJobRefresh() {
   clearTimeout(pollTimer);
   if (document.hidden || clearingTraining || submitting) return;
-  pollTimer = setTimeout(refreshJob, trainingActive ? 1500 : 8000);
+  pollTimer = setTimeout(refreshJob, offline ? 3000 : trainingActive ? 1500 : 8000);
 }
 
 async function refreshJob() {
@@ -270,8 +279,9 @@ async function refreshJob() {
       }
       await refreshTargets(job);
     } catch (error) {
-      if (!displayedRun || latestRun !== displayedRun) showModelState("unavailable", "暫時無法確認");
-      showStatus("train-status", "無法更新訓練狀態，將重新連線。 " + error.message, true);
+      if (!offline && (!displayedRun || latestRun !== displayedRun)) showModelState("unavailable", "暫時無法確認");
+      setText(byId("train-done"), "");
+      showStatus("train-status", offline ? error.message : "無法更新訓練狀態，將重新連線。 " + error.message, true);
     } finally {
       polling = null;
       scheduleJobRefresh();
