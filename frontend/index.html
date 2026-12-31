@@ -6,16 +6,17 @@
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#151515">
   <title>桌球發球機系統</title>
-  <link rel="stylesheet" href="/static/styles.css?v=190">
+  <link rel="stylesheet" href="/static/styles.css?v=191">
   <script src="/static/common.js?v=9" defer></script>
-  <script src="/static/motion.js?v=7" defer></script>
-  <script src="/static/report.js?v=8" defer></script>
-  <script src="/static/navigation.js?v=26" defer></script>
-  <script src="/static/court.js?v=2" defer></script>
+  <script src="/static/motion.js?v=8" defer></script>
+  <script src="/static/report.js?v=9" defer></script>
+  <script src="/static/navigation.js?v=27" defer></script>
+  <script src="/static/court.js?v=3" defer></script>
   <script src="/static/prediction.js?v=16" defer></script>
   <script src="/static/table.js?v=1" defer></script>
-  <script src="/static/target.js?v=5" defer></script>
-  <script src="/static/app.js?v=79" defer></script>
+  <script src="/static/knob.js?v=1" defer></script>
+  <script src="/static/target.js?v=6" defer></script>
+  <script src="/static/app.js?v=80" defer></script>
 </head>
 <body>
   <div id="page-start" aria-hidden="true"></div>
@@ -436,28 +437,30 @@
               <div class="result-box sheet knobs">
                 <div class="strength">
                   <button class="step" type="button" value="-1" tabindex="-1" aria-label="強度減 1"></button>
-                  <p class="knob-value">
+                  <div class="knob-value"><p>
                     <label for="ball-strength">強度</label> <span id="strength-number"></span>
                     <strong id="strength-name"></strong>
-                  </p>
+                  </p></div>
                   <button class="step" type="button" value="1" tabindex="-1" aria-label="強度加 1"></button>
-                  <span class="slider-lane" id="strength-lane">
+                  <label class="slider-lane">
                     <input id="ball-strength" type="range" min="1" max="99" value="40" autocomplete="off">
-                    <span class="nearest-mark" id="nearest-strength" aria-hidden="true" hidden></span>
-                  </span>
+                    <span class="slider-rail" aria-hidden="true"><span class="slider-arm"></span></span>
+                    <span class="slider-arm" id="nearest-strength" aria-hidden="true" hidden><span class="nearest-mark"></span></span>
+                    <span class="slider-arm" aria-hidden="true"><span class="knob-ball"></span></span>
+                  </label>
                 </div>
                 <div class="spin">
                   <button class="step" type="button" value="-1" tabindex="-1" aria-label="旋球減 1"></button>
-                  <div class="dial" id="spin-dial">
+                  <div class="dial">
                     <input id="ball-spin" type="range" min="1" max="59" value="1" autocomplete="off">
-                    <span class="dial-rim"></span>
+                    <label class="dial-rim" for="ball-spin"></label>
                     <span class="dial-face" aria-hidden="true"><span>上</span><span>左</span><span>下</span><span>右</span></span>
-                    <p class="knob-value">
+                    <div class="knob-value"><p>
                       <label for="ball-spin">旋球</label> <span id="spin-number"></span>
                       <strong id="spin-name"></strong>
-                    </p>
+                    </p></div>
                     <span class="dial-arm" id="nearest-spin" aria-hidden="true" hidden><span class="nearest-mark"></span></span>
-                    <span class="dial-arm" id="dial-arm" aria-hidden="true"><span class="dial-ball"></span></span>
+                    <span class="dial-arm" id="dial-arm" aria-hidden="true"><span class="knob-ball"></span></span>
                   </div>
                   <button class="step" type="button" value="1" tabindex="-1" aria-label="旋球加 1"></button>
                 </div>

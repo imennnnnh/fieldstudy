@@ -19,7 +19,7 @@ SITE_DATA = ROOT / "site" / "data"
 # 網站只會有這些檔案，其他一律不上傳。
 STATIC_FILES = (
     "styles.css", "common.js", "motion.js", "report.js", "navigation.js", "court.js", "prediction.js", "table.js",
-    "target.js", "site.js",
+    "knob.js", "target.js", "site.js",
 )
 DATA_FILES = ("predictions.json", "predictions.bin", "targets.bin")
 # 答案表裡每組參數佔三個位元組，是三個答案合成的一個數字（見 site_table.py 的 encode()）：

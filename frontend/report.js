@@ -2,7 +2,7 @@
 
 // 報表畫面：訓練資料整理、模型成績。
 // 依序載入 common.js（共用工具）、motion.js（動畫）、report.js、navigation.js（導覽）、court.js（球桌）、prediction.js（落點預測）、
-// table.js（查答案表）、target.js（指定落點）、app.js（操作流程；公開網站換成 site.js），全部共用同一個全域範圍。
+// table.js（查答案表）、knob.js（滑桿和圓環）、target.js（指定落點）、app.js（操作流程；公開網站換成 site.js），全部共用同一個全域範圍。
 
 const foldLabels = [..."ABCDE"];
 const algorithmNames = {

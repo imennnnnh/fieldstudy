@@ -1198,13 +1198,15 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 .drawn-ball:not(.is-drawn) dd { color: var(--muted); }
 
 /* 自己調整：強度是一條滑桿，旋球是一個圓環，拖的都是一顆桌球；差一點點就按兩邊的加減鈕，一次一號。 */
-.knobs { --ball: 2rem; --rail: 0.375rem; grid-template-rows: auto minmax(0, 1fr); font-size: var(--text-md); }
+.knobs { --ball: 2rem; --rail: 0.375rem; grid-template-rows: auto minmax(0, 1fr); font-size: var(--text-md); -webkit-user-select: none; user-select: none; }
 .strength { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; padding: 0.75rem var(--frame-inset) 0.5rem; }
 .strength > .slider-lane { grid-column: 1 / -1; }
 /* 小字是發球機上的強度和旋球幾號，大字是什麼球。 */
 .knob-value { font-size: var(--text-sm); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; line-height: 1.5; text-align: center; }
-.knob-value > span { color: var(--text); font-size: var(--text-md); }
-.knob-value > strong { display: block; }
+.knob-value span { color: var(--text); font-size: var(--text-md); }
+.knob-value strong { display: block; }
+/* 拖動時號碼和字一直變。先把大小寫死、和外面隔開，瀏覽器就只重排這一小塊，不必把整頁再排一遍。 */
+.knob-value > p { contain: size layout; block-size: calc(1.5 * var(--text-md) + 1.4 * var(--text-number)); }
 :is(.knob-value, .hit-line) strong { color: var(--text); font-size: var(--text-number); line-height: 1.4; }
 
 .step { position: relative; inline-size: 2.75rem; padding: 0; border-radius: 50%; touch-action: manipulation; transition: background-color var(--motion-color); }
@@ -1215,37 +1217,27 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 }
 .step:active { --inner-rim-tint: var(--accent); background-color: var(--selection); transition-duration: 0s; }
 
-/* at 是走到哪裡（0～1）。球的外面留一圈底色，軌道看起來在球的兩邊斷開。 */
-.slider-lane { position: relative; display: block; }
-.slider-lane, .slider-lane > .nearest-mark { --place: calc(var(--ball) / 2 + (100% - var(--ball)) * var(--at, 0)); }
-.slider-lane input { appearance: none; display: block; inline-size: 100%; block-size: 2.75rem; margin: 0; border-radius: var(--radius-inner); background: none; cursor: grab; touch-action: pan-y; }
-.slider-lane input:active { cursor: grabbing; }
-.slider-lane input::-webkit-slider-runnable-track {
-  block-size: var(--rail);
-  border-radius: 999px;
-  background: linear-gradient(to right, var(--accent) var(--place), var(--raised) 0);
-}
-.slider-lane input::-moz-range-track { block-size: var(--rail); border-radius: 999px; background: linear-gradient(to right, var(--accent) var(--place), var(--raised) 0); }
-.slider-lane input::-webkit-slider-thumb {
-  appearance: none;
-  inline-size: var(--ball);
-  block-size: var(--ball);
-  margin-block-start: calc((var(--rail) - var(--ball)) / 2);
-  border: 0;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 0 0 0.25rem var(--control);
-}
-.slider-lane input::-moz-range-thumb { inline-size: var(--ball); block-size: var(--ball); border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 0.25rem var(--control); }
+/* 滑桿和圓環上的球怎麼動，見 knob.js。在動的時候各自放在一層：一格一格只改位移和角度，不必重畫。 */
+.is-rolling :is(.slider-arm, .dial-arm) { will-change: translate, rotate; }
+/* 球的外面留一圈底色，軌道看起來在球的兩邊斷開。 */
+.knob-ball { position: absolute; inline-size: var(--ball); aspect-ratio: 1; border-radius: 50%; background: #fff; box-shadow: 0 0 0 0.25rem var(--control); }
+/* 號碼存在這條看不見的滑桿裡，手拖的是外面的球。 */
+.knobs input { appearance: none; contain: strict; position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; background: none; opacity: 0; pointer-events: none; }
+
+.slider-lane { position: relative; display: block; block-size: 2.75rem; cursor: grab; touch-action: pan-y; }
+.slider-rail { position: absolute; inset: calc(50% - var(--rail) / 2) 0 auto; block-size: var(--rail); border-radius: 999px; background: var(--raised); overflow: hidden; }
+/* 比整條滑桿短一顆球，所以往右移自己的一個寬度，球就剛好從最左邊走到最右邊。 */
+.slider-arm { position: absolute; inset: 0 var(--ball) 0 0; pointer-events: none; }
+.slider-arm > .knob-ball { inset-block-start: calc(50% - var(--ball) / 2); }
+/* 球左邊亮起來的那一段軌道。 */
+.slider-rail > .slider-arm::before { content: ""; position: absolute; inset-block: 0; inset-inline-end: calc(100% - var(--ball) / 2); inline-size: calc(100% + var(--ball)); background: var(--accent); }
 
 /* 圓環：上旋在最上面，順時針轉一圈。按住環的附近就能轉；中間那一塊不擋手指，照樣可以捲動網頁。
-   加減鈕放在下面兩個角落，和強度的上下對齊。 */
-.spin { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; padding: 1.25rem var(--frame-inset); border-block-start: 1px solid var(--line); }
+   加減鈕放在下面兩個角落，和強度的上下對齊；手機越窄，角落離圓環越近，就把這一格拉高，球轉過去才不會被按鈕蓋住。 */
+.spin { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; min-block-size: calc(42.2rem - 112.8vw); padding: 1.25rem var(--frame-inset); border-block-start: 1px solid var(--line); }
 .spin > .step { z-index: 1; }
-.dial { --size: 12rem; position: relative; display: grid; place-content: center; place-self: center; inline-size: var(--size); aspect-ratio: 1; margin-inline: -2rem; border-radius: 50%; }
-.dial input { appearance: none; position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; border-radius: 50%; background: none; pointer-events: none; }
-.dial input::-webkit-slider-thumb { appearance: none; inline-size: 0; }
-.dial input::-moz-range-thumb { inline-size: 0; border: 0; }
+.dial { --size: 12rem; position: relative; place-self: center; inline-size: var(--size); aspect-ratio: 1; margin-inline: -2rem; border-radius: 50%; }
+.dial > .knob-value { position: absolute; inset: 0; margin: auto; inline-size: 6rem; block-size: fit-content; }
 .dial-rim { position: absolute; inset: -1.25rem; border-radius: 50%; cursor: grab; touch-action: none; }
 .dial-rim::before { content: ""; position: absolute; inset: 1.25rem; border: var(--rail) solid var(--raised); border-radius: 50%; }
 .dial-face { position: absolute; inset: 1.5rem; border-radius: 50%; font-size: var(--text-sm); line-height: 1; text-align: center; }
@@ -1254,31 +1246,17 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 .dial-face > :nth-child(2) { inset: calc(50% - 0.5em) 0 auto auto; }
 .dial-face > :nth-child(3) { inset: auto 0 0; }
 .dial-face > :nth-child(4) { inset: calc(50% - 0.5em) auto auto 0; }
-.dial-arm { position: absolute; inset: 0; pointer-events: none; transition: rotate var(--motion-spatial); }
-.is-held .dial-rim { cursor: grabbing; }
-.is-held .dial-arm { transition: none; }
-.dial-ball {
-  position: absolute;
-  inset: calc((var(--rail) - var(--ball)) / 2) 0 auto;
-  margin-inline: auto;
-  inline-size: var(--ball);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 0 0 0.25rem var(--control);
-}
+.dial-arm { position: absolute; inset: 0; pointer-events: none; }
+.dial-arm > .knob-ball { inset: calc((var(--rail) - var(--ball)) / 2) 0 auto; margin-inline: auto; }
+:is(.slider-lane, .dial-rim).is-held { cursor: grabbing; }
 
 /* 用鍵盤調的時候，選取框圍在球的外面，不蓋到旁邊的字和按鈕。 */
-.knobs input:focus-visible { outline: none; }
-.dial input:focus-visible ~ .dial-arm > .dial-ball { outline: 2px solid var(--accent); outline-offset: 3px; }
-.slider-lane input:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent); outline-offset: 3px; }
-.slider-lane input:focus-visible::-moz-range-thumb { outline: 2px solid var(--accent); outline-offset: 3px; }
+.knobs input:focus-visible ~ * > .knob-ball { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 /* 打不到、改給最接近的：用一個空心圈標出改到哪裡。 */
 .nearest-mark {
   position: absolute;
-  inset-block-start: 50%;
-  inset-inline-start: var(--place);
+  inset: 50% auto auto calc(var(--ball) / 2);
   translate: -50% -50%;
   inline-size: 0.875rem;
   aspect-ratio: 1;
@@ -1919,7 +1897,8 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
     align-items: stretch;
     justify-content: flex-start;
     gap: var(--content-gap);
-    min-block-size: calc(100dvh - var(--gap) * 2);
+    /* 用 svh（網址列看得到時的高度）：平板的網址列收起或展開，要等手指停下來才會通知網頁，跟著變高就會突然跳一下。 */
+    min-block-size: calc(100svh - var(--gap) * 2);
     padding: var(--panel-padding);
     /* 系統名稱第一行的中線對齊右邊面板標題的中線；視窗窄、名稱變兩行時往下長，不會頂到上緣。 */
     --brand-half-line: calc(var(--text-md) * 0.7);
@@ -2009,7 +1988,7 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
     /* 左右一樣寬；窄的時候先顧左邊，球桌才會和「落點預測」一樣大。 */
     grid-template: minmax(0, 1fr) auto / minmax(calc(var(--court-width) - 0.75rem), 1fr) minmax(0, 1fr);
     align-items: stretch;
-    min-block-size: min(100dvh - 2 * var(--gap), 80rem);
+    min-block-size: min(100svh - 2 * var(--gap), 80rem);
     margin-block-end: calc(var(--gap) - var(--page-end) - 1px);
   }
   #target-cell { --panel-width: var(--court-width); grid-area: 1 / 1; }
@@ -2044,7 +2023,12 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   .choice[open]:not(.is-closing) ~ .ball-pane > .action-button { visibility: hidden; opacity: 0; transition: opacity 110ms linear, visibility 0s 110ms; }
 
   /* 圓環跟著框的高度放大。 */
-  .dial { --size: clamp(12.75rem, 100dvh - 47.75rem, 19rem); }
+  .dial { --size: clamp(12.75rem, 100svh - 47.75rem, 19rem); }
+  /* 視窗剛好排得下兩欄時，這一欄比較窄，和手機一樣要多留一點高度，球才不會被按鈕蓋住。 */
+  @media (width < 85rem) {
+    .spin { min-block-size: 17.25rem; }
+    .dial { --size: 12rem; }
+  }
 
   #target-result { grid-template-rows: minmax(0, 1fr) auto; }
   .given { --big: 2.375rem; padding-block: 0.5rem 0.375rem; }
@@ -2215,7 +2199,7 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   .report-details > summary, .report-details > summary::before, .choice > summary, .choice > summary::after,
   .site-header::before, .header-plate::before, .brand::after, .model-state, .bottom-navigation::before, main::before, body::after,
   .file-picker, .site-navigation a, .ball-pane, .ball-pane > *,
-  .dial-arm, .hit-chance .axis-chart-bar, .sheet > *, .step, .filter-steps > *, #target-result { transition: none !important; }
+  .hit-chance .axis-chart-bar, .sheet > *, .step, .filter-steps > *, #target-result { transition: none !important; }
   #ball-mode::details-content { transition: none !important; }
   .file-picker:active:not(:has(input:disabled)) { scale: none; }
 }
@@ -2260,5 +2244,6 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   .nav-well { opacity: 1 !important; border: 0; background: transparent; outline: 2px solid Highlight; outline-offset: -2px; }
   :focus-visible, .file-picker:has(input:focus-visible) { outline-color: Highlight; }
   .court-ball { border-color: CanvasText; box-shadow: none; forced-color-adjust: none; }
+  .knob-ball, .slider-rail, .slider-rail > .slider-arm::before, .dial-rim::before, .nearest-mark { forced-color-adjust: none; }
   .court-ramp, .court-cell { forced-color-adjust: none; }
 }
