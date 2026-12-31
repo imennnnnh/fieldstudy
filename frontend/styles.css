@@ -123,6 +123,8 @@
 body { margin: 0; -webkit-tap-highlight-color: transparent; }
 p, h2, h3 { margin: 0; }
 p:empty { display: none; }
+/* 一句話只在標點和空格的地方換行，每一行差不多長：不會把詞拆開，也不會剩一個字掉到最後一行。 */
+p, li, dt, #suspect-count { overflow-wrap: anywhere; word-break: keep-all; text-wrap: balance; }
 
 ::selection { background-color: var(--selection); color: var(--text); }
 
@@ -241,25 +243,21 @@ body::after {
     backdrop-filter: var(--toolbar-blur);
   }
 
-  .header-plate::before, .bottom-navigation.has-lens::before {
+  .header-plate::before, .bottom-navigation::before {
     content: "";
     position: absolute;
     z-index: -1;
     inset: 0;
-    inline-size: auto;
-    block-size: auto;
-    border: 0;
     border-radius: calc(var(--radius) - var(--panel-border-width));
     background: var(--toolbar-tint-top);
-    transform: none;
     transition: opacity var(--press-release);
     pointer-events: none;
   }
 
-  .bottom-navigation.has-lens::before { border-radius: inherit; }
+  .bottom-navigation::before { border-radius: inherit; }
 
   .site-header.is-scrolled .header-plate::before,
-  .bottom-navigation.has-lens.is-scrolled::before { opacity: 0; }
+  .bottom-navigation.is-scrolled::before { opacity: 0; }
 
   .header-plate::after, .bottom-navigation::after {
     content: "";
@@ -297,10 +295,11 @@ main {
   container-type: inline-size;
   position: relative;
   min-inline-size: 0;
-  padding-block: var(--gap) clamp(3rem, 6vw, 4rem);
+  --page-end: clamp(3rem, 6vw, 4rem);
+  padding-block: var(--gap) var(--page-end);
 }
 
-/* The page that isn't open: nothing in it is drawn, reachable or read out, but the browser keeps it laid out
+/* A page that isn't open: nothing in it is drawn, reachable or read out, but the browser keeps it laid out
    at its usual width, so it is there at once when it opens. Elsewhere [hidden] simply takes it away. */
 @supports (content-visibility: hidden) {
   .workspace[hidden] {
@@ -313,20 +312,20 @@ main {
   .workspace[hidden] .is-in-line { content-visibility: hidden; }
 }
 
-/* The box of the page that isn't open lies over the other one and must not catch its clicks. Set for good on
+/* The box of a page that isn't open lies over the open one and must not catch its clicks. Set for good on
    every page, not just while it is hidden: all that is in a page inherits this, and working that out again each
    time the pages change takes longer than a frame. */
 .workspace { pointer-events: none; }
 .workspace > * { pointer-events: auto; }
 
-/* While the pages turn along with the navigation lens, both are there: one in its usual place, the other
-   beside it at the top that navigation.js gives it. Neither gets a z-index, so the later page covers the earlier
-   one whichever of them that is. */
+/* While the pages turn along with the navigation lens, all of them are there: one in its usual place, the others
+   beside it at the top that navigation.js gives them. None gets a z-index, so a later page covers an earlier one
+   whichever of them is open. */
 main.is-turning > .workspace { will-change: translate, transform, opacity; }
 .workspace.is-beside { position: absolute; inset-inline: 0; }
 @media (min-width: 46rem) {
-  /* Here one page lies below the other. The upper one goes on behind the lower one, which therefore brings its
-     own piece of background: a soft edge above it, and a whole screen below it in case it is a short page.
+  /* Here each page lies below the one before. The upper one goes on behind the lower one, which therefore brings
+     its own piece of background: a soft edge above it, and a whole screen below it in case it is a short page.
      main reaches to the top of the screen and is at least as tall, and cuts off the rest, so the scrollbar
      stays as it is. */
   main.is-turning {
@@ -376,28 +375,12 @@ main.is-turning > .workspace { will-change: translate, transform, opacity; }
   transition: background-color var(--motion-color), color var(--motion-color);
 }
 
-.site-navigation::before {
-  content: "";
-  position: absolute;
-  inset-inline: var(--nav-inset);
-  inset-block-start: var(--nav-inset);
-  block-size: calc((100% - 2 * var(--nav-inset) - var(--nav-gap)) / 2);
-  border: var(--frame-width) solid var(--control-line);
-  border-radius: 999px;
-  background: var(--surface-card);
-  pointer-events: none;
-  transform: translateY(0);
-  transition: transform var(--motion-spatial);
-}
-
-.site-navigation:has([href="#prediction-view"][aria-current="page"])::before {
-  transform: translateY(calc(100% + var(--nav-gap)));
-}
-
 @media (hover: hover) {
   .site-navigation a:hover { background-color: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); }
 }
 .site-navigation a[aria-current="page"] {
+  background-color: var(--nav-well);
+  box-shadow: inset 0 0 0 var(--frame-width) var(--control-line);
   color: var(--accent);
 }
 
@@ -408,10 +391,8 @@ main.is-turning > .workspace { will-change: translate, transform, opacity; }
  * of them in the selected colour through an SVG filter that magnifies, splits into colour and frosts them
  * at its rim. navigation.js moves these layers with transform and opacity alone, all from the same
  * springs, so they move as one and nothing here is repainted on the way. Without navigation.js, the
- * ::before indicator above marks the page instead.
+ * link itself marks the page instead, see above.
  */
-.site-navigation:where(.has-lens)::before { content: none; }
-
 .site-navigation.has-lens {
   touch-action: none;
   -webkit-user-select: none;
@@ -423,7 +404,7 @@ main.is-turning > .workspace { will-change: translate, transform, opacity; }
 @media (hover: hover) {
   .site-navigation.has-lens:not(.is-pressed) a:not([aria-current]):hover { color: var(--text); }
 }
-.site-navigation.has-lens a[aria-current="page"] { color: var(--nav-selected); }
+.site-navigation.has-lens a[aria-current="page"] { box-shadow: none; color: var(--nav-selected); }
 /* Held, the lens carries the selected colour; the labels outside it all read alike. */
 .site-navigation.is-pressed a[aria-current="page"] { color: var(--nav-label); }
 /* The open page's own hover tint would show up as a second, smaller pill inside the lens. */
@@ -628,7 +609,7 @@ main.is-turning > .workspace { will-change: translate, transform, opacity; }
 }
 
 /* 球從面板外面落下來，不能被面板的邊切掉。 */
-#prediction-heatmap { contain: layout; }
+.court-panel { contain: layout; }
 
 h2 {
   font-size: var(--text-xl);
@@ -638,6 +619,9 @@ h2 {
 
 /* 標題下的說明緊貼標題，和下面的內容拉開。 */
 .panel > h2 + :is(.field-help, #report) { margin-block-start: calc(var(--text-gap) - var(--content-gap)); }
+
+/* 標題在左，一句說明靠右，兩個底線切齊；放不下時說明自己換到下一行。 */
+.panel-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 1rem; }
 
 /* ---- 表單與輸入欄 ---- */
 
@@ -691,8 +675,6 @@ input, button { font: inherit; }
 /* 選一個答案：按了在原地往下展開，動畫和報表的「查看完整…」同一套（motion.js）；
    選項超出畫面時，畫面跟著往下捲，收起來再捲回去。
    不用瀏覽器內建的下拉選單：頁面裡只要有一個，滑動換頁時每一格就得重新排版整頁。 */
-.choice { --choice-inset: var(--frame-inset); --check-inset: var(--frame-inset); }
-
 /* 只有關和開兩種樣子。按下時不另外變色：一按就開關，多一種亮度，連按時整個框就會一直閃。 */
 .choice > summary {
   display: flex;
@@ -723,8 +705,10 @@ input, button { font: inherit; }
 }
 .choice[open]:not(.is-closing) > summary::after { transform: translateY(2px) rotate(225deg); }
 
-/* 三個選項排成一列、各有自己的框，和下面的座標欄同一種；展開時頁面只多一列的高度。 */
+/* 幾個選項排成一列、各有自己的框，和下面的座標欄同一種；展開時頁面只多一列的高度。 */
 .choice-list {
+  --choice-inset: var(--frame-inset);
+  --check-inset: var(--frame-inset);
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: var(--content-gap);
@@ -939,26 +923,26 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 #comparison strong { font-size: var(--text-number); font-weight: var(--weight-bold); }
 #comparison.is-compared { color: var(--text); }
 
-#prediction-result[data-state="ready"] { background-color: var(--surface-card); }
-#prediction-result[data-state="error"] { background-color: var(--error-bg); }
-#prediction-result {
+.answer-box[data-state="ready"] { background-color: var(--surface-card); }
+.answer-box[data-state="error"] { background-color: var(--error-bg); }
+.answer-box {
   --chart-track: var(--control);
   padding: var(--card-padding);
 }
 /* 答案會變高變矮，畫面怎麼捲由 motion.js 決定；不要讓瀏覽器自己補捲，整頁才不會忽然跳一下。 */
-#prediction-view { overflow-anchor: none; }
-#prediction-status { font-weight: inherit; }
+:is(#prediction-view, #target-view) { overflow-anchor: none; }
+.answer-status { font-weight: inherit; }
 /* 還沒有結果時，提示放在框的正中間。上下排的時候，一開始的框只有一行字高，提示就接在標題下面；
    放過答案的框會留住原本的高度（prediction.js 的 holdHeights），才放中間。 */
-#prediction-result:not([data-state="ready"]) { grid-template-rows: auto minmax(0, 1fr); }
-#prediction-result:not([data-state="ready"]) .prediction-answer { place-content: center; text-align: center; }
+.answer-box:not([data-state="ready"]) { grid-template-rows: auto minmax(0, 1fr); }
+.answer-box:not([data-state="ready"]) .answer-line { place-content: center; text-align: center; }
 @media (width < 77rem) {
-  #prediction-result:not([data-state="ready"], [style*="min-block-size"]) .prediction-answer { place-content: start; text-align: start; }
+  .answer-box:not([data-state="ready"], [style*="min-block-size"]) .answer-line { place-content: start; text-align: start; }
 }
 /* 沒有答案時，「查看詳細數字」留在原地、變淡：答案出來時下面的東西才不會突然被推開。 */
 #prediction-details { transition: opacity var(--press-release); }
 #prediction-details[inert] { opacity: 0.4; }
-#prediction-result[data-state="ready"] #prediction-status {
+.answer-box[data-state="ready"] .answer-status {
   color: var(--text);
   font-size: var(--text-hero);
   font-weight: var(--weight-bold);
@@ -967,12 +951,12 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 }
 
 /* 大座標右邊用兩行白話說明兩個數字的意思，中間一條細線隔開。 */
-.prediction-answer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--text-gap) 1rem; }
-#prediction-place { color: var(--text); font-size: var(--text-md); font-weight: var(--weight-semibold); line-height: 1.5; }
-#prediction-place:empty { display: none; }
-#prediction-place.is-named { padding-inline-start: 1rem; border-inline-start: 1px solid var(--control-line); }
-#prediction-place > span { display: block; }
-#prediction-place small { margin-inline-end: 0.25rem; }
+.answer-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--text-gap) 1rem; }
+.answer-place { color: var(--text); font-size: var(--text-md); font-weight: var(--weight-semibold); line-height: 1.5; }
+.answer-place:empty { display: none; }
+.answer-place.is-named { padding-inline-start: 1rem; border-inline-start: 1px solid var(--control-line); }
+.answer-place > span { display: block; }
+.answer-place small { margin-inline-end: 0.25rem; }
 
 #prediction-meters {
   margin-block-start: var(--text-gap);
@@ -985,14 +969,14 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 .prediction-note { color: var(--muted); font-size: var(--text-sm); }
 
 /* 有效球機率偏低：那一條改成提醒色；極可能無效時整塊都改，格子退成次要資訊。 */
-#prediction-result:is([data-validity="uncertain"], [data-validity="unlikely"]) #prediction-validity {
+.answer-box:is([data-validity="uncertain"], [data-validity="unlikely"]) #prediction-validity {
   --axis-chart-fill: var(--notice-text);
   color: var(--notice-text);
 }
-#prediction-result[data-validity="unlikely"] { background-color: var(--notice-bg); }
-#prediction-result[data-state="ready"][data-validity="unlikely"] #prediction-status { color: var(--notice-text); font-size: var(--text-display); }
-#prediction-result[data-validity="unlikely"] #prediction-place { color: var(--muted); }
-#prediction-result[data-validity="unlikely"] #prediction-chance { --axis-chart-fill: var(--chart-secondary); color: var(--muted); }
+.answer-box[data-validity="unlikely"] { background-color: var(--notice-bg); }
+.answer-box[data-state="ready"][data-validity="unlikely"] .answer-status { color: var(--notice-text); font-size: var(--text-display); }
+.answer-box[data-validity="unlikely"] .answer-place { color: var(--muted); }
+.answer-box[data-validity="unlikely"] #prediction-chance { --axis-chart-fill: var(--chart-secondary); color: var(--muted); }
 
 .prediction-facts { margin: 0; }
 .prediction-facts dd { color: var(--text); font-weight: var(--weight-semibold); }
@@ -1002,18 +986,18 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 /* 球和數字的大小跟著框的寬度（--figure-width）縮放，螢幕再窄也放得進格子。
    寬度從整頁的寬度（cqi）扣掉各層留白算出來。不直接拿框當 container：框在好幾層格線裡面，那樣每改一個數字，
    瀏覽器都要把整張圖重排十幾次，按下「預測落點」時會卡一下。也不拿頁面本身：它一藏一現就要重算一次。 */
-#prediction-heatmap {
+.court-panel {
   --panel-width: 100cqi;
   --figure-width: calc(var(--panel-width) - 2 * (var(--panel-border-width) + var(--panel-padding) + var(--frame-width) + var(--card-padding)));
 }
-.prediction-heatmap {
+.court-frame {
   gap: var(--content-gap);
   margin: 0;
   padding: var(--card-padding);
 }
 
 /* 半張球桌：上面是球網，左邊和下面是座標。外觀和訓練頁的落點表同一套：深黑底、每格有框。 */
-#prediction-heatmap-grid {
+.court {
   --court-gap: clamp(3px, var(--figure-width) * 0.014, 6px);
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -1028,10 +1012,10 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   white-space: nowrap;
 }
 
-.prediction-axis-name { grid-column: 1; align-self: center; }
+.court-axis-name { grid-column: 1; align-self: center; }
 
 /* 網子只用細線帶過。 */
-.prediction-net {
+.court-net {
   grid-column: 2;
   display: grid;
   place-items: center;
@@ -1039,7 +1023,7 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   border-radius: var(--radius-inner);
   background-color: var(--control);
 }
-.prediction-net::before {
+.court-net::before {
   content: "";
   grid-area: 1 / 1;
   place-self: stretch;
@@ -1048,17 +1032,17 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
     repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px 6px);
   opacity: 0.7;
 }
-.prediction-net > span { grid-area: 1 / 1; z-index: 1; padding-inline: 0.5rem; background: var(--control); color: var(--text); }
+.court-net > span { grid-area: 1 / 1; z-index: 1; padding-inline: 0.5rem; background: var(--control); color: var(--text); }
 
-.prediction-axis { display: grid; place-items: center; font-size: var(--text-sm); }
-#prediction-axis-x { grid-column: 1; grid-template-rows: repeat(5, minmax(0, 1fr)); }
-#prediction-axis-y { grid-column: 2; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-inline: calc(var(--court-gap) / -2); }
-.prediction-axis > span { inline-size: 1.5rem; border-radius: var(--radius-inner); line-height: 1.5rem; }
+.court-axis { display: grid; place-items: center; font-size: var(--text-sm); }
+.court-axis--x { grid-column: 1; grid-template-rows: repeat(5, minmax(0, 1fr)); }
+.court-axis--y { grid-column: 2; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-inline: calc(var(--court-gap) / -2); }
+.court-axis > span { inline-size: 1.5rem; border-radius: var(--radius-inner); line-height: 1.5rem; }
 /* 猜中的那一列、那一欄，座標跟著亮起來，對照左邊的 (X, Y)。 */
-.prediction-axis > .is-active { background: var(--accent); color: var(--accent-on); font-weight: var(--weight-bold); }
+.court-axis > .is-active { background: var(--accent); color: var(--accent-on); font-weight: var(--weight-bold); }
 
 /* 四周留半個格距，球的位置才會剛好對上格子；左右再用負邊距收掉，格子才會和球網切齊。 */
-.prediction-court {
+.court-cells {
   position: relative;
   isolation: isolate;
   display: grid;
@@ -1069,7 +1053,7 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   aspect-ratio: 1;
 }
 
-.prediction-heatmap-cell {
+.court-cell {
   /* 大小由球桌決定：換數字、換亮度只要重畫這一格。 */
   contain: strict;
   display: grid;
@@ -1080,13 +1064,13 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   font-weight: var(--weight-semibold);
 }
 
-.prediction-heatmap-cell, #landing-grid tbody td, .correlation {
+.court-cell, #landing-grid tbody td, .correlation {
   --heatmap-fill: color-mix(in srgb, var(--control), var(--heatmap-peak) calc(var(--heatmap-strength, 0) * 100%));
   background-color: var(--heatmap-fill);
   color: var(--heatmap-text, var(--text));
 }
 
-.prediction-court .prediction-heatmap-cell, #landing-grid tbody td {
+.court-cells .court-cell, #landing-grid tbody td {
   /* 空格的框和其他內框一樣亮；底色越淺，框跟著變亮，才不會和底色混在一起。 */
   --inner-rim-image: linear-gradient(
     to bottom,
@@ -1097,7 +1081,7 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 
 .is-light-cell { --heatmap-text: var(--accent-on); }
 
-.prediction-heatmap-cell.is-predicted {
+.court-cell.is-predicted {
   box-shadow: 0 0 0 1px var(--text);
   font-size: clamp(0.6875rem, var(--figure-width) * 0.052, 1.1875rem);
   font-weight: var(--weight-bold);
@@ -1105,7 +1089,7 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 }
 
 /* 桌球：白球加深色邊，落在亮格或暗格都看得到。 */
-.prediction-ball {
+.court-ball {
   display: inline-block;
   flex: none;
   inline-size: clamp(0.5rem, var(--figure-width) * 0.042, 0.9375rem);
@@ -1116,7 +1100,7 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
   box-shadow: 0 0 0 1px var(--muted);
 }
 
-#prediction-heatmap-marker {
+.court-marker {
   position: absolute;
   z-index: 2;
   translate: -50% -50%;
@@ -1124,7 +1108,7 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 }
 
 /* 落地時擴散的那一圈，平常看不見。 */
-#prediction-heatmap-marker::after {
+.court-marker::after {
   content: "";
   position: absolute;
   inset: -2px;
@@ -1136,28 +1120,28 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 
 @media (prefers-reduced-motion: no-preference) {
   /* 等球碰到桌面，格子才亮。 */
-  .prediction-court.is-lit .prediction-heatmap-cell {
+  .court-cell.is-lit {
     transition: background-color var(--press-release) 290ms, box-shadow var(--press-release) 290ms;
   }
 }
 
 /* 極可能無效：整張圖和球一起退淡。 */
-#prediction-heatmap-grid.is-unlikely .prediction-heatmap-cell {
+.court.is-unlikely .court-cell {
   --heatmap-fill: color-mix(in srgb, var(--control), var(--heatmap-peak) calc(var(--heatmap-strength, 0) * 30%));
   color: var(--muted);
 }
-#prediction-heatmap-grid.is-unlikely .is-predicted { box-shadow: 0 0 0 1px var(--muted); }
-#prediction-heatmap-grid.is-unlikely .is-active { background: var(--raised); color: var(--muted); }
-#prediction-heatmap-grid.is-unlikely .prediction-ball { background: var(--muted); }
+.court.is-unlikely .is-predicted { box-shadow: 0 0 0 1px var(--muted); }
+.court.is-unlikely .is-active { background: var(--raised); color: var(--muted); }
+.court.is-unlikely .court-ball { background: var(--muted); }
 
-.prediction-legend {
+.court-legend {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 0.25rem 1.25rem;
 }
-.prediction-legend > span { display: inline-flex; align-items: center; gap: 0.375rem; white-space: nowrap; }
-.prediction-ramp {
+.court-legend > span { display: inline-flex; align-items: center; gap: 0.375rem; white-space: nowrap; }
+.court-ramp {
   inline-size: 3.5rem;
   block-size: 0.7rem;
   border: 1px solid var(--control-line);
@@ -1166,10 +1150,178 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 }
 /* 圖窄的時候圖例靠近一點，三個說明才排得進同一行。頁寬 23.75rem 時，扣掉留白後的圖寬是 19rem。 */
 @container (width < 23.75rem) {
-  .prediction-legend { column-gap: 0.875rem; }
-  .prediction-ramp { inline-size: 2rem; }
+  .court-legend { column-gap: 0.875rem; }
+  .court-ramp { inline-size: 2rem; }
 }
 
+/* ---- 指定落點 ---- */
+
+/* 上下排時，捲動後離上面的標題多遠（target.js 的 aimBetween）。 */
+:is(#target-cell, #target-answer, .ball-stage) { scroll-margin-block-start: 4.5rem; }
+@media (width >= 46rem) {
+  .ball-stage { scroll-margin-block-start: 6.5rem; }
+}
+
+/* 格子就是按鈕。滑過、按下時蓋上一層淡淡的白，不碰格子的底色：底色要等球落地才變。
+   連點的時候，不要讓手機當成放大畫面。 */
+.target-cell { justify-self: stretch; min-block-size: 0; padding: 0; touch-action: manipulation; }
+/* 選好的那一格不寫數字：球就停在那裡，機會大字寫在「發球參數」。 */
+.target-cell.is-predicted { --heatmap-strength: 1; color: transparent; }
+.target-cell::after { content: ""; position: absolute; inset: 0; background: #fff; opacity: 0; }
+@media (hover: hover) {
+  .target-cell:not(:disabled, .is-predicted):hover::after { opacity: 0.14; }
+}
+.target-cell:not(:disabled, .is-predicted):active::after { opacity: 0.26; }
+
+/* 一個框裡分幾段，只用細線隔開，不再一段一個框。 */
+.sheet { --big: var(--text-hero); position: relative; align-content: stretch; gap: 0; margin: 0; padding: 0; }
+.sheet dl { margin: 0; }
+.sheet dl, .drawn-ball { text-align: center; }
+.sheet dd { min-block-size: 1.2em; margin: 0; color: var(--text); font-size: var(--big); font-weight: var(--weight-bold); line-height: 1.2; font-variant-numeric: tabular-nums; }
+
+/* 還沒有答案：框的正中間寫還缺什麼。數字的位置先留著，答案出來時框的大小不會變。 */
+.sheet-hint { position: absolute; inset: 0; display: grid; place-content: center; padding: var(--tile-padding); color: var(--text); font-size: var(--text-lg); font-weight: var(--weight-semibold); text-align: center; }
+.is-empty > .sheet-hint, .given, .hit-chance { transition: opacity var(--press-release), visibility 0s; }
+:not(.is-empty) > .sheet-hint, .is-empty > :is(dl, .hit-chance) { visibility: hidden; opacity: 0; transition: opacity var(--motion-color), visibility 0s var(--motion-effects-fast); }
+
+/* 二選一：和「實測結果」同一種欄位，點開來選。選了哪一種，下面才出現那一種的內容。 */
+.ball-stage { display: grid; }
+#ball-mode .choice-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* 和上一欄的間距算在自己裡面，收起來時才會一起收掉。 */
+.ball-pane { display: grid; gap: var(--content-gap); min-inline-size: 0; margin: 0; padding: var(--content-gap) 0 0; border: 0; }
+.ball-pane > .action-button { inline-size: 100%; }
+
+/* 電腦隨機：這一次給的是什麼球；還沒給之前寫淡淡的「隨機」。 */
+.drawn-ball { grid-auto-rows: 1fr; }
+.drawn-ball > div { display: grid; align-content: center; padding: 0.9rem var(--frame-inset) 1.1rem; }
+.drawn-ball > div + div { border-block-start: 1px solid var(--line); }
+.drawn-ball:not(.is-drawn) dd { color: var(--muted); }
+
+/* 自己調整：強度是一條滑桿，旋球是一個圓環，拖的都是一顆桌球；差一點點就按兩邊的加減鈕，一次一號。 */
+.knobs { --ball: 2rem; --rail: 0.375rem; grid-template-rows: auto minmax(0, 1fr); font-size: var(--text-md); }
+.strength { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; padding: 0.75rem var(--frame-inset) 0.5rem; }
+.strength > .slider-lane { grid-column: 1 / -1; }
+/* 小字是發球機上的強度和旋球幾號，大字是什麼球。 */
+.knob-value { font-size: var(--text-sm); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; line-height: 1.5; text-align: center; }
+.knob-value > span { color: var(--text); font-size: var(--text-md); }
+.knob-value > strong { display: block; }
+:is(.knob-value, .hit-line) strong { color: var(--text); font-size: var(--text-number); line-height: 1.4; }
+
+.step { position: relative; inline-size: 2.75rem; padding: 0; border-radius: 50%; touch-action: manipulation; transition: background-color var(--motion-color); }
+.step::before, .step[value="1"]::after { content: ""; position: absolute; inset: 0; margin: auto; inline-size: 0.875rem; block-size: 2px; border-radius: 1px; background: currentcolor; }
+.step[value="1"]::after { rotate: 90deg; }
+@media (hover: hover) {
+  .step:hover { background-color: var(--raised-hover); }
+}
+.step:active { --inner-rim-tint: var(--accent); background-color: var(--selection); transition-duration: 0s; }
+
+/* at 是走到哪裡（0～1）。球的外面留一圈底色，軌道看起來在球的兩邊斷開。 */
+.slider-lane { position: relative; display: block; }
+.slider-lane, .slider-lane > .nearest-mark { --place: calc(var(--ball) / 2 + (100% - var(--ball)) * var(--at, 0)); }
+.slider-lane input { appearance: none; display: block; inline-size: 100%; block-size: 2.75rem; margin: 0; border-radius: var(--radius-inner); background: none; cursor: grab; touch-action: pan-y; }
+.slider-lane input:active { cursor: grabbing; }
+.slider-lane input::-webkit-slider-runnable-track {
+  block-size: var(--rail);
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--accent) var(--place), var(--raised) 0);
+}
+.slider-lane input::-moz-range-track { block-size: var(--rail); border-radius: 999px; background: linear-gradient(to right, var(--accent) var(--place), var(--raised) 0); }
+.slider-lane input::-webkit-slider-thumb {
+  appearance: none;
+  inline-size: var(--ball);
+  block-size: var(--ball);
+  margin-block-start: calc((var(--rail) - var(--ball)) / 2);
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 0.25rem var(--control);
+}
+.slider-lane input::-moz-range-thumb { inline-size: var(--ball); block-size: var(--ball); border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 0.25rem var(--control); }
+
+/* 圓環：上旋在最上面，順時針轉一圈。按住環的附近就能轉；中間那一塊不擋手指，照樣可以捲動網頁。
+   加減鈕放在下面兩個角落，和強度的上下對齊。 */
+.spin { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; padding: 1.25rem var(--frame-inset); border-block-start: 1px solid var(--line); }
+.spin > .step { z-index: 1; }
+.dial { --size: 12rem; position: relative; display: grid; place-content: center; place-self: center; inline-size: var(--size); aspect-ratio: 1; margin-inline: -2rem; border-radius: 50%; }
+.dial input { appearance: none; position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; border-radius: 50%; background: none; pointer-events: none; }
+.dial input::-webkit-slider-thumb { appearance: none; inline-size: 0; }
+.dial input::-moz-range-thumb { inline-size: 0; border: 0; }
+.dial-rim { position: absolute; inset: -1.25rem; border-radius: 50%; cursor: grab; touch-action: none; }
+.dial-rim::before { content: ""; position: absolute; inset: 1.25rem; border: var(--rail) solid var(--raised); border-radius: 50%; }
+.dial-face { position: absolute; inset: 1.5rem; border-radius: 50%; font-size: var(--text-sm); line-height: 1; text-align: center; }
+.dial-face > * { position: absolute; }
+.dial-face > :nth-child(1) { inset: 0 0 auto; }
+.dial-face > :nth-child(2) { inset: calc(50% - 0.5em) 0 auto auto; }
+.dial-face > :nth-child(3) { inset: auto 0 0; }
+.dial-face > :nth-child(4) { inset: calc(50% - 0.5em) auto auto 0; }
+.dial-arm { position: absolute; inset: 0; pointer-events: none; transition: rotate var(--motion-spatial); }
+.is-held .dial-rim { cursor: grabbing; }
+.is-held .dial-arm { transition: none; }
+.dial-ball {
+  position: absolute;
+  inset: calc((var(--rail) - var(--ball)) / 2) 0 auto;
+  margin-inline: auto;
+  inline-size: var(--ball);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 0.25rem var(--control);
+}
+
+/* 用鍵盤調的時候，選取框圍在球的外面，不蓋到旁邊的字和按鈕。 */
+.knobs input:focus-visible { outline: none; }
+.dial input:focus-visible ~ .dial-arm > .dial-ball { outline: 2px solid var(--accent); outline-offset: 3px; }
+.slider-lane input:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent); outline-offset: 3px; }
+.slider-lane input:focus-visible::-moz-range-thumb { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* 打不到、改給最接近的：用一個空心圈標出改到哪裡。 */
+.nearest-mark {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: var(--place);
+  translate: -50% -50%;
+  inline-size: 0.875rem;
+  aspect-ratio: 1;
+  border: 2px solid var(--notice-text);
+  border-radius: 50%;
+  background: var(--control);
+  pointer-events: none;
+}
+.dial-arm > .nearest-mark { inset: calc(var(--rail) / 2) auto auto 50%; }
+
+/* 發球參數：四個大數字，下面是命中機會。有答案時整個框亮起來，和「落點預測」的結果同一種外觀。 */
+#target-result { transition: background-color var(--press-release); }
+#target-result:not(.is-empty) { --chart-track: var(--control); background-color: var(--surface-card); }
+.given { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding-block: 1rem; }
+.given > div + div { border-inline-start: 1px solid var(--line); }
+.hit-chance { display: grid; align-content: center; gap: var(--text-gap); padding: 0.75rem var(--frame-inset) 1.125rem; border-block-start: 1px solid var(--line); }
+/* 先留好數字的高度，答案出來時整頁才不會動。 */
+.hit-line { display: flex; align-items: baseline; justify-content: space-between; min-block-size: calc(var(--text-number) * 1.4); font-variant-numeric: tabular-nums; }
+.hit-chance .axis-chart-track { block-size: 0.625rem; }
+.hit-chance .axis-chart-bar { scale: 0 1; transform-origin: 0 50%; transition: scale var(--motion-spatial); }
+
+/* 篩選：一關一行，左邊是哪一關、右邊剩幾組。 */
+.filter-steps { grid-auto-rows: 1fr; list-style: none; font-size: var(--text-md); }
+.filter-steps > li { display: flex; align-items: center; justify-content: space-between; min-block-size: 2.75rem; padding-inline: var(--frame-inset); }
+.filter-steps > li + li { border-block-start: 1px solid var(--line); }
+.filter-steps strong { color: var(--text); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; }
+.filter-steps > li:last-child.is-reached { color: var(--text); font-weight: var(--weight-semibold); }
+
+/* 換了格子、答案還在下載，或是球種改了還沒確認：原本的數字先退淡，不要清掉又冒出來。
+   最後一段一定要寫明是哪一種元素（li）：只寫 :nth-child 的話，一退淡瀏覽器就得把整頁重算一遍。 */
+.is-waiting :is(.given, .hit-chance, .drawn-ball > div, .filter-steps strong),
+.is-stale :is(.given, .hit-chance, .filter-steps > li:nth-child(n + 3)) { opacity: 0.4; }
+.filter-steps > *, .ball-pane > .sheet > * { transition: opacity var(--press-release); }
+/* 改給最接近的：說明、命中機會和被改掉的數字換成提醒色。 */
+#target-answer.is-nearest { --axis-chart-fill: var(--notice-text); }
+.is-nearest :is(.is-changed, [data-given="chance"]), :is(.is-nearest, .is-stale) #answer-note { color: var(--notice-text); }
+
+@media (width < 77rem) {
+  /* 沒選到的那一種不佔位置；收起來的途中還看得到（motion.js 的 fold）。 */
+  [data-mode="random"] > #manual-ball:not(.is-closing), [data-mode="manual"] > #random-ball:not(.is-closing) { display: none; }
+  .drawn-ball { --big: clamp(1.5rem, 9.5cqi, 2.25rem); grid-template-columns: 2fr 3fr; }
+  .drawn-ball > div + div { border-block-start: 0; border-inline-start: 1px solid var(--line); }
+}
 /* ---- 報表共用版面 ---- */
 
 .report-content { grid-template-columns: minmax(0, 1fr); }
@@ -1362,7 +1514,6 @@ progress { display: block; inline-size: 100%; block-size: 0.55rem; margin: 0; ac
 
 .validation-error-series .axis-chart-track { grid-column: 1 / -1; }
 #validation-baseline-error, #validity-baseline { --axis-chart-fill: var(--chart-secondary); color: var(--muted); }
-.report-hits, #suspect-count { word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
 .report-hits { font-size: var(--text-md); }
 .report-headline { font-size: var(--text-display); font-weight: var(--weight-semibold); }
 .report-headline strong { font-size: var(--text-hero); font-weight: var(--weight-bold); line-height: 1.2; }
@@ -1716,7 +1867,7 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   .file-list, .file-picker, .file-icon, .action-button,
   .training-count, .landing-coverage, .axis-chart, .landing-heatmap, .pearson-chart,
   .report-block, .fold-cell, .model-result, #landing-grid tbody td,
-  .prediction-net, .prediction-heatmap-cell,
+  .court-net, .court-cell, .step,
   .table-wrap, .report-details > summary,
   .field > input, .choice > summary, .choice-list > label, .result-box, .report-empty
 ) {
@@ -1833,21 +1984,74 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   /* 落點預測：左右兩塊等高，結果框和球桌的框各自撐滿剩下的高度。
      球桌是正方形，寬 33rem 時和左邊差不多高，所以寬度先給它，左邊用剩下的。 */
   #prediction-view { grid-template-columns: minmax(21.5rem, 1fr) minmax(0, 33rem); align-items: stretch; }
+  /* 球桌那一塊有多寬，兩頁共用：和上面第二欄一樣，最多 33rem，另一欄至少留 21.5rem。 */
+  .workspace { --court-width: min(33rem, 100cqi - var(--gap) - 21.5rem); }
   #measurement { grid-column: 1 / -1; }
   #prediction { grid-template-rows: auto auto minmax(0, 1fr); }
   #prediction-heatmap {
-    /* 和上面第二欄的寬度一樣：最多 33rem，左欄至少留 21.5rem。 */
-    --panel-width: min(33rem, 100cqi - var(--gap) - 21.5rem);
+    --panel-width: var(--court-width);
     grid-template-rows: auto minmax(0, 1fr);
   }
   /* 先留好答案要用的高度：按下預測前後，左右兩塊都不會變高。 */
   #prediction-result { min-block-size: 16.25rem; }
   #prediction-result[data-state="ready"] { align-content: space-between; }
-  .prediction-heatmap { align-content: space-evenly; }
+  .court-frame { align-content: space-evenly; }
 
   /* 展開詳細數字時只有左邊變長，球桌維持原本的高度。 */
   #prediction-heatmap.is-beside-details { align-self: start; }
+
 }
+
+/* 指定落點，放得下的時候排成兩排四塊：上排選格子、選球種，下排篩選、發球參數。
+   每一排左右一樣高，最底下和左邊的選單切齊。 */
+@media (min-width: 77rem) {
+  #target-view {
+    /* 左右一樣寬；窄的時候先顧左邊，球桌才會和「落點預測」一樣大。 */
+    grid-template: minmax(0, 1fr) auto / minmax(calc(var(--court-width) - 0.75rem), 1fr) minmax(0, 1fr);
+    align-items: stretch;
+    min-block-size: min(100dvh - 2 * var(--gap), 80rem);
+    margin-block-end: calc(var(--gap) - var(--page-end) - 1px);
+  }
+  #target-cell { --panel-width: var(--court-width); grid-area: 1 / 1; }
+  #target-ball { grid-area: 1 / 2; }
+  #target-filter { grid-area: 2 / 1; }
+  #target-answer { grid-area: 2 / 2; }
+  #target-view > .panel { grid-template-rows: auto minmax(0, 1fr); }
+  #target-cell .court-frame { align-content: center; padding: var(--content-gap); }
+
+  /* 「電腦隨機」和「自己調整」疊在同一格，框和按鈕的位置都一樣。換的時候按鈕還沒淡回來，直接換掉；
+     框不動，裡面舊的淡完，新的才淡入，兩邊的字不會疊在一起。 */
+  .ball-stage { --swap: 90ms; --slide: 520ms cubic-bezier(0.22, 0.17, 0.15, 1); grid-template-rows: auto minmax(0, 1fr); }
+  .ball-pane { grid-area: 2 / 1; z-index: 0; grid-template-rows: minmax(0, 1fr) 2.75rem; transition: translate var(--slide); }
+  .choice[open] ~ .ball-pane > .sheet > * { transition-delay: var(--swap); }
+  [data-mode="random"] > #manual-ball, [data-mode="manual"] > #random-ball { z-index: 1; visibility: hidden; pointer-events: none; }
+  [data-mode="random"] > #manual-ball > .sheet, [data-mode="manual"] > #random-ball > .sheet { background: none; transition: visibility 0s var(--swap); }
+  [data-mode="random"] > #manual-ball > .sheet > *, [data-mode="manual"] > #random-ball > .sheet > * { opacity: 0; transition: opacity var(--swap) linear; }
+  .drawn-ball { --big: 3.5rem; }
+
+  /* 面板不能變高，所以點開時框和按鈕一起往下讓一列，選項就放在空出來的地方；框剛好停在按鈕原本的位置，
+     按鈕邊走邊淡掉，收起來再淡回來。什麼時候算收好，見 motion.js 的 slideBelow。 */
+  #ball-mode { position: relative; }
+  #ball-mode > .choice-list { position: absolute; inset: calc(100% + var(--content-gap)) 0 auto; margin: 0; }
+  #ball-mode label { padding-block: 0; }
+  /* 選項跟著框往下露出來；框回來之前先淡掉。寫在 ::details-content 上，因為收著的時候裡面的東西不會動。 */
+  #ball-mode::details-content { opacity: 0; translate: 0 -0.5rem; transition: opacity 120ms linear, translate var(--slide); }
+  #ball-mode[open]:not(.is-closing)::details-content { opacity: 1; translate: 0 0; transition: opacity var(--press-release) 100ms, translate var(--slide); }
+  .choice[open]:not(.is-closing) ~ .ball-pane { translate: 0 calc(2.75rem + var(--content-gap)); pointer-events: none; }
+  .ball-pane > .action-button {
+    transition: background-color var(--motion-color), border-color var(--motion-color), scale var(--motion-spatial), opacity var(--press-release) 130ms;
+  }
+  .choice[open]:not(.is-closing) ~ .ball-pane > .action-button { visibility: hidden; opacity: 0; transition: opacity 110ms linear, visibility 0s 110ms; }
+
+  /* 圓環跟著框的高度放大。 */
+  .dial { --size: clamp(12.75rem, 100dvh - 47.75rem, 19rem); }
+
+  #target-result { grid-template-rows: minmax(0, 1fr) auto; }
+  .given { --big: 2.375rem; padding-block: 0.5rem 0.375rem; }
+  .hit-chance { padding-block: 0.375rem 0.75rem; }
+  .filter-steps > li { min-block-size: 2.25rem; }
+}
+/* 指定落點到這裡 */
 
 @media (max-width: 38rem) {
   :root { scroll-padding-top: 8rem; }
@@ -1860,6 +2064,8 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 
 @media (width < 46rem) {
   :root {
+    /* 每一塊都和底下的選單一樣寬：最寬 30rem，擺在中間。 */
+    --gutter: max(1rem, 4vw, (100vw - 30rem) / 2);
     --mobile-nav-item-height: 2.75rem;
     --mobile-nav-inset: 0.375rem;
     --mobile-nav-bottom: calc(0.625rem + env(safe-area-inset-bottom, 0px));
@@ -1938,11 +2144,9 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   main { padding-block-end: var(--mobile-nav-reserve); }
 
   /* 三個選項並排比較窄：字照樣和上面切齊，勾靠右一點才放得下；更窄的手機兩邊都少留一點。 */
-  .choice { --check-inset: 0.75rem; }
-  .choice-list { column-gap: 0.5rem; }
+  .choice-list { --check-inset: 0.75rem; column-gap: 0.5rem; }
   @media (width <= 22rem) {
-    .choice { --choice-inset: 0.625rem; --check-inset: 0.375rem; }
-    .choice-list { column-gap: 0.25rem; font-size: var(--text-md); }
+    .choice-list { --choice-inset: 0.625rem; --check-inset: 0.375rem; column-gap: 0.25rem; font-size: var(--text-md); }
   }
 
   /* 說明固定在結論下面一行，填完座標時框才不會突然變高。 */
@@ -1969,9 +2173,8 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
     inset-inline-start: max(var(--gutter), calc(env(safe-area-inset-left, 0px) + 0.5rem));
     inset-inline-end: max(var(--gutter), calc(env(safe-area-inset-right, 0px) + 0.5rem));
     inset-block-end: var(--mobile-nav-bottom);
-    max-inline-size: 30rem;
-    margin-inline: auto;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     /* A full pill, so its ends share a centre with the selection inside it and the lens held over it. */
     border-radius: 999px;
   }
@@ -1982,20 +2185,6 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
     padding-inline: 0.35rem;
     font-size: var(--text-md);
     text-align: center;
-  }
-
-  .bottom-navigation::before {
-    inset-inline-end: auto;
-    inset-block-end: var(--nav-inset);
-    inline-size: calc((100% - 2 * var(--nav-inset) - var(--nav-gap)) / 2);
-    block-size: auto;
-    border-color: var(--control-line);
-    background: var(--surface-card);
-    transform: translateX(0);
-  }
-
-  .bottom-navigation:has([href="#prediction-view"][aria-current="page"])::before {
-    transform: translateX(calc(100% + var(--nav-gap)));
   }
 
   /* A vertical swipe that starts on the bar still scrolls the page. */
@@ -2024,8 +2213,10 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 
 @media (prefers-reduced-motion: reduce) {
   .report-details > summary, .report-details > summary::before, .choice > summary, .choice > summary::after,
-  .site-header::before, .header-plate::before, .brand::after, .model-state, .bottom-navigation.has-lens::before, main::before, body::after,
-  .file-picker, .site-navigation a, .site-navigation::before { transition: none; }
+  .site-header::before, .header-plate::before, .brand::after, .model-state, .bottom-navigation::before, main::before, body::after,
+  .file-picker, .site-navigation a, .ball-pane, .ball-pane > *,
+  .dial-arm, .hit-chance .axis-chart-bar, .sheet > *, .step, .filter-steps > *, #target-result { transition: none !important; }
+  #ball-mode::details-content { transition: none !important; }
   .file-picker:active:not(:has(input:disabled)) { scale: none; }
 }
 
@@ -2061,13 +2252,13 @@ thead th { font-size: var(--text-sm); font-weight: var(--weight-semibold); }
   .axis-chart-track { outline: 1px solid CanvasText; outline-offset: -1px; }
   .axis-chart-bar { background: Highlight; forced-color-adjust: none; }
   .report-details > summary::before { background: CanvasText; forced-color-adjust: none; }
-  .site-navigation::before { background: transparent; border-color: Highlight; }
   .site-navigation a[aria-current="page"] { color: LinkText; }
+  .site-navigation:not(.has-lens) a[aria-current="page"] { outline: 2px solid Highlight; outline-offset: -2px; }
   .nav-lens, .nav-cutout, .nav-glass { display: none; }
   .site-navigation.has-lens a { opacity: 1; }
   /* !important, because navigation.js sets the opacity of the well while the selection moves. */
   .nav-well { opacity: 1 !important; border: 0; background: transparent; outline: 2px solid Highlight; outline-offset: -2px; }
   :focus-visible, .file-picker:has(input:focus-visible) { outline-color: Highlight; }
-  .prediction-ball { border-color: CanvasText; box-shadow: none; forced-color-adjust: none; }
-  .prediction-ramp, .prediction-heatmap-cell { forced-color-adjust: none; }
+  .court-ball { border-color: CanvasText; box-shadow: none; forced-color-adjust: none; }
+  .court-ramp, .court-cell { forced-color-adjust: none; }
 }

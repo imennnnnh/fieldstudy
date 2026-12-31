@@ -30,7 +30,7 @@ from .models import (
 )
 from .review import MIN_SHARED_SETTINGS, compare_runs, suspicious_rows
 from .site_table import (
-    NO_PROBABILITY, SIZES, STEPS, build_site_table, encode, landing_hundredths, whole_percents,
+    HIT_CHANCE, NO_PROBABILITY, SIZES, STEPS, build_site_table, encode, landing_hundredths, whole_percents,
 )
 from .storage import KEEP_RUNS, PublishedRun, prune_old_runs, read_json, replaced_files, use_retests, write_json
 from .training import (
@@ -929,25 +929,41 @@ class SurfaceAxis:
 
 
 def read_site_table(directory):
-    """照 frontend/site.js 的做法把表還原，每列一種答案、每格一組參數。"""
-    numbers = np.frombuffer((directory / "predictions.bin").read_bytes(), np.uint8).reshape(-1, 3) @ (65536, 256, 1)
-    return np.stack((100 + numbers % 401, 100 + numbers // 401 % 401, numbers // 401 ** 2)).reshape(3, *SIZES)
+    """照 frontend/table.js 的做法把表還原，每列一種答案、每格一組參數。"""
+    return unpack_answers(np.frombuffer((directory / "predictions.bin").read_bytes(), np.uint8)).reshape(3, *SIZES)
+
+
+def unpack_answers(packed):
+    numbers = packed.reshape(-1, 3) @ (65536, 256, 1)
+    return np.stack((100 + numbers % 401, 100 + numbers // 401 % 401, numbers // 401 ** 2))
+
+
+def read_targets(directory):
+    """「指定落點」的表：最準的是第幾種仰角和左右位置、那一組的答案、有幾種打得中；各依格子、旋球、強度排列。"""
+    rows = np.frombuffer((directory / "targets.bin").read_bytes(), np.uint8).reshape(-1, 5)
+    shape = (5, 5, *SIZES[2:])
+    return rows[:, 0].reshape(shape), unpack_answers(rows[:, 1:4]).reshape(3, *shape), rows[:, 4].reshape(shape)
 
 
 # 兩組參數的小表：X 是 1.00 和 5.00、Y 是 1.50 和 5.00，有效球機率是 100% 和「沒有」。
 GOOD_NUMBERS = encode(np.array([[100, 500], [150, 500], [100, NO_PROBABILITY]]))
+# 同一份小表的「指定落點」：25 格都一樣，兩種球各有一組打得中。
+GOOD_TARGETS = b"".join(b"\0" + GOOD_NUMBERS[start:start + 3] + b"\1" for start in (0, 3)) * 25
 
 
-def write_small_table(directory, numbers=GOOD_NUMBERS, fingerprint=""):
+def write_small_table(directory, numbers=GOOD_NUMBERS, targets=GOOD_TARGETS, **changes):
     """寫出一份只有兩組參數的答案表，用來測試更新網站前的檢查。"""
     directory.mkdir(exist_ok=True)
     (directory / "predictions.bin").write_bytes(numbers)
-    fingerprint = sha256(numbers).hexdigest() if fingerprint == "" else fingerprint
-    write_json(directory / "predictions.json", {"sizes": [1, 1, 1, 2], "table_sha256": fingerprint})
+    (directory / "targets.bin").write_bytes(targets)
+    write_json(directory / "predictions.json", {
+        "sizes": [1, 1, 1, 2], "chances": {"x": [], "y": []},
+        "table_sha256": sha256(numbers).hexdigest(), "targets_sha256": sha256(targets).hexdigest(), **changes,
+    })
 
 
 class SiteTableTests(unittest.TestCase):
-    """公開網站查到的答案，要和系統算的一樣。"""
+    """從答案表查到的，要和模型算的一樣。"""
 
     def test_rounding_never_moves_a_ball_to_another_cell(self):
         values = np.linspace(1, 5, 40001)
@@ -984,18 +1000,40 @@ class SiteTableTests(unittest.TestCase):
                 self.assertAlmostEqual(valid / 100, fakes["valid"].predict_proba([setting])[0, 1], delta=0.0101)
                 looked_up = np.outer(info["chances"]["x"][x - 100], info["chances"]["y"][y - 100])
                 np.testing.assert_allclose(looked_up, cell_probabilities(x / 100, y / 100, (0.4, 0.5)), atol=2e-4)
-            # 沒有有效球機率模型時仍能產生表。
+            self.check_targets(folder, table, info["chances"])
+            # 沒有有效球機率模型時仍能產生表；沒有每格機率就挑不出最準的一組，「指定落點」的表是空的。
             del fakes["valid"]
             build_site_table(PublishedRun(report, fakes), folder, steps.append)
             self.assertTrue((read_site_table(folder)[2] == NO_PROBABILITY).all())
             self.assertIsNone(read_json(folder / "predictions.json")["chances"])
             site_page.check_table(folder)
-            self.assertEqual(len(list(folder.iterdir())), 2)
+            self.assertEqual((folder / "targets.bin").read_bytes(), b"")
+            self.assertEqual(len(list(folder.iterdir())), 3)
+
+    def check_targets(self, folder, table, chances):
+        """「指定落點」給的那一組，要是全部仰角和左右位置裡最準的，而且和「落點預測」查到的是同一個答案。"""
+        aims, answers, hits = read_targets(folder)
+        x, y, valid = table
+        along, across = np.array(chances["x"]), np.array(chances["y"])
+        for front, side in ((0, 0), (2, 3), (4, 4)):
+            every = valid / 100 * along[x - 100, front] * across[y - 100, side]
+            every = every.reshape(SIZES[0] * SIZES[1], *SIZES[2:])
+            best = aims[front, side][None]
+            np.testing.assert_array_equal(np.take_along_axis(every, best, 0)[0], every.max(axis=0))
+            np.testing.assert_array_equal(hits[front, side], (every >= HIT_CHANCE).sum(axis=0))
+            for given, whole in zip(answers[:, front, side], table, strict=True):
+                np.testing.assert_array_equal(given, np.take_along_axis(whole.reshape(every.shape), best, 0)[0])
+        self.assertGreater(hits.max(), 0)
 
     def test_the_page_reads_the_table_the_way_it_was_written(self):
-        script = (site_page.FRONTEND / "site.js").read_text(encoding="utf-8")
-        for name in ("ANSWER_BYTES", "AXIS_STEPS", "NO_PROBABILITY"):
+        script = "".join((site_page.FRONTEND / name).read_text(encoding="utf-8") for name in ("table.js", "target.js"))
+        for name in ("ANSWER_BYTES", "AXIS_STEPS", "NO_PROBABILITY", "TARGET_BYTES"):
             self.assertIn(f"const {name} = {getattr(site_page, name)};", script)
+        # 球速和旋球的分類要從 1 號接到最後一號，中間不能有漏掉或重複的。
+        for name, last in (("SPINS", SIZES[2]), ("SPEEDS", SIZES[3])):
+            kinds = re.search(rf"const {name} = \[(.*?)\];", script, re.DOTALL)[1]
+            numbers = [n for first, end in re.findall(r", (\d+), (\d+)\]", kinds) for n in range(int(first), int(end) + 1)]
+            self.assertEqual(numbers, list(range(1, last + 1)), name)
 
 
 class SitePageTests(unittest.TestCase):
@@ -1041,7 +1079,7 @@ class SitePageTests(unittest.TestCase):
             files = {path.relative_to(output).as_posix() for path in output.rglob("*") if path.is_file()}
             page = (output / "index.html").read_text(encoding="utf-8")
         self.assertEqual(files, {
-            "index.html", "data/predictions.json", "data/predictions.bin",
+            "index.html", "data/predictions.json", "data/predictions.bin", "data/targets.bin",
             *(f"static/{name}" for name in site_page.STATIC_FILES),
         })
         self.assertLessEqual(set(re.findall(r'(?:src|href)="(static/[^"?]+)', page)), files)
@@ -1051,15 +1089,24 @@ class SitePageTests(unittest.TestCase):
 
     def test_a_broken_table_never_goes_online(self):
         """壞掉的答案表要在收集任何檔案之前就停下來。"""
+        impossible = site_page.ANSWER_LIMIT.to_bytes(3, "big")
         damage = {
             "兩個檔案不是同一次算的": lambda data: (data / "predictions.bin").write_bytes(bytes(6)),
-            "沒有指紋的舊檔案": lambda data: write_small_table(data, fingerprint=None),
+            "指定落點的表不是同一次算的": lambda data: (data / "targets.bin").write_bytes(bytes(250)),
+            "沒有指紋的舊檔案": lambda data: write_small_table(data, table_sha256=None),
+            "指定落點的表沒有指紋": lambda data: write_small_table(data, targets_sha256=None),
             "只剩一半": lambda data: write_small_table(data, GOOD_NUMBERS[:3]),
             "多出內容": lambda data: write_small_table(data, GOOD_NUMBERS + b"\0"),
-            "不可能的答案": lambda data: write_small_table(data, GOOD_NUMBERS[:3] + site_page.ANSWER_LIMIT.to_bytes(3, "big")),
+            "不可能的答案": lambda data: write_small_table(data, GOOD_NUMBERS[:3] + impossible),
+            "指定落點少一格": lambda data: write_small_table(data, targets=GOOD_TARGETS[:-10]),
+            "指定落點是空的": lambda data: write_small_table(data, targets=b""),
+            "指定落點有不可能的答案": lambda data: write_small_table(data, targets=b"\0" + impossible + GOOD_TARGETS[4:]),
+            "指定落點有不存在的仰角": lambda data: write_small_table(data, targets=b"\1" + GOOD_TARGETS[1:]),
+            "指定落點打得中的組數太多": lambda data: write_small_table(data, targets=GOOD_TARGETS[:-1] + b"\2"),
             "不是答案表": lambda data: write_small_table(data, b"<!doctype html>"),
             "合併衝突留下的記號": lambda data: (data / "predictions.json").write_text("<<<<<<< HEAD", encoding="utf-8"),
             "檔案不見了": lambda data: (data / "predictions.bin").unlink(),
+            "指定落點的表不見了": lambda data: (data / "targets.bin").unlink(),
         }
         for reason, spoil in damage.items():
             with self.subTest(reason), tempfile.TemporaryDirectory() as directory:
@@ -1137,7 +1184,7 @@ class APITests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(headers[b"content-security-policy"], b"frame-ancestors 'none'", path)
 
     async def test_training_refreshes_the_site_table(self):
-        """訓練完自動更新公開網站的表；算表失敗時模型照樣上線，只提醒要重算。"""
+        """訓練完自動更新答案表；算表失敗時模型照樣上線，只提醒要重算。"""
         rows = [EXCEL_HEADERS] + [("測試", group, 2, 3, 4, "(1,2)", "(2,2)", "未過網") for group in range(1, 8)]
         site_data = self.root / "site"
         app = create_app(self.root, site_data)
@@ -1304,7 +1351,7 @@ class APITests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(app.state.published.measured[7, 2, 3, 4], [(1, 2), (1, 3)])
 
     async def test_a_worse_model_is_not_switched_to(self):
-        """新模型明顯變差時，正式模型、已保存的檔案和網站的表都維持原樣；清除資料重新開始就不再比較。"""
+        """新模型明顯變差時，正式模型、已保存的檔案和答案表都維持原樣；清除資料重新開始就不再比較。"""
         def data(landing):
             return workbook_bytes([EXCEL_HEADERS] + [("資料", angle, 2, 3, 4, landing) for angle in range(1, 7)])
 

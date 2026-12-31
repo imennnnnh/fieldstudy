@@ -421,7 +421,7 @@ function playFolds() {
     dress(curtain, { list });
   }
   // 正在換頁的話兩頁都看得到，都要推回去。
-  if (scroll.value) for (const shown of document.querySelectorAll(".workspace:not([hidden])")) dress(shown, { page: true });
+  if (scroll.value || scroll.velocity) for (const shown of document.querySelectorAll(".workspace:not([hidden])")) dress(shown, { page: true });
 
   folding.dressed = dressed.map(({ element }) => element);
   const names = new Map(items.map((item, index) => [item, "fold" + index]));
@@ -435,7 +435,8 @@ function playFolds() {
   });
   const tolerance = Object.fromEntries(Object.keys(springs).map((name) => [name, 0.25]));
   folding.playing = playSprings(springs, tolerance, folding.dressed, draw, startTime);
-  if (!folding.playing) {
+  // 沒有東西要動的話（例如捲動剛好經過原位），也直接收尾。
+  if (!folding.playing?.length) {
     finishFolds();
     return;
   }
@@ -471,14 +472,33 @@ function aimDetails(details, seen, opening) {
   return Math.max(seen, scrollToShow(top, settledBox(details.lastElementChild).bottom));
 }
 
+// 正在收的時候還開著，但算是收了。
+const isOpening = (details) => details.open && !details.classList.contains("is-closing");
+
 function setDetailsOpen(details, opening) {
-  const moving = folds.get(details);
-  if (opening === (moving ? moving.opening : details.open)) return;
+  if (opening === isOpening(details)) return;
   // 還在收就又打開時，畫面還沒回到原位，沿用上次記的位置。
-  if (opening && !moving) pressedTop.set(details, boxOf(details.firstElementChild).top);
+  if (opening && !details.open) pressedTop.set(details, boxOf(details.firstElementChild).top);
   if (opening) details.open = true;
   const aim = foldAims.get(details) ?? aimDetails;
-  fold(details, opening, { aim: (seen, open) => aim(details, seen, open), close: () => { details.open = false; } });
+  const play = isLayered(details) ? slideBelow : fold;
+  play(details, opening, { aim: (seen, stays) => aim(details, seen, stays), close: () => { details.open = false; } });
+}
+
+// 面板不能變高的地方（左右排時的「選球種」）：下面那一塊往下讓一列，內容放在空出來的地方。
+// 讓多遠、怎麼滑寫在 styles.css；這裡等它滑回原位，才真的收起來。
+const isLayered = (details) => getComputedStyle(details.lastElementChild).position === "absolute";
+
+function slideBelow(details, opening, { aim, close }) {
+  details.classList.toggle("is-closing", !opening);
+  glide(details, (seen) => aim(seen, opening));
+  if (opening) return;
+  const sliding = details.parentElement.getAnimations({ subtree: true }).filter(({ transitionProperty }) => transitionProperty === "translate");
+  Promise.allSettled(sliding.map(({ finished }) => finished)).then(() => {
+    if (!details.classList.contains("is-closing")) return;
+    details.classList.remove("is-closing");
+    close();
+  });
 }
 
 // 收著的內容瀏覽器平常不排版，第一次按下去才整段排，慢的手機會頓一下。所以先趁空閒排好，一次只排一段。
@@ -509,8 +529,32 @@ document.addEventListener("click", (event) => {
   if (!summary || event.defaultPrevented) return;
   event.preventDefault();
   const details = summary.parentElement;
-  setDetailsOpen(details, !(folds.get(details)?.opening ?? details.open));
+  setDetailsOpen(details, !isOpening(details));
 });
+
+// 點開來選一個：用滑鼠或手指選好就收起來；用方向鍵挑的時候先開著，按 Enter、空白鍵或 Esc 才收。
+for (const choice of document.querySelectorAll(".choice")) {
+  choice.addEventListener("click", ({ detail, target }) => {
+    if (detail && target.closest("label")) setDetailsOpen(choice, false);
+  });
+  choice.addEventListener("keydown", (event) => {
+    const choosing = event.target instanceof HTMLInputElement && ["Enter", " "].includes(event.key);
+    if (!choice.open || !(choosing || event.key === "Escape")) return;
+    event.preventDefault();
+    if (choosing && !event.target.checked) event.target.click();
+    setDetailsOpen(choice, false);
+  });
+  choice.addEventListener("toggle", () => {
+    // 收起來後，選項已經看不見，鍵盤的位置回到框上。
+    if (!choice.open && choice.contains(document.activeElement)) choice.firstElementChild.focus({ preventScroll: true });
+  });
+  // 蓋住了別的東西的，按到或走到別的地方就收起來。
+  const leave = (target) => {
+    if (choice.open && target && !choice.contains(target) && isLayered(choice)) setDetailsOpen(choice, false);
+  };
+  choice.addEventListener("focusout", ({ relatedTarget }) => leave(relatedTarget));
+  document.addEventListener("pointerdown", ({ target }) => leave(target));
+}
 
 // iPhone 要有人聽觸控，按下去的樣子（:active）才會出現。
 document.addEventListener("touchstart", () => {}, { passive: true });

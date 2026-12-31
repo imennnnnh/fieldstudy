@@ -1,8 +1,8 @@
 "use strict";
 
 // 報表畫面：訓練資料整理、模型成績。
-// 依序載入 common.js（共用工具）、motion.js（動畫）、report.js、navigation.js（導覽）、prediction.js（單球預測）、
-// app.js（操作流程），六個檔共用同一個全域範圍。
+// 依序載入 common.js（共用工具）、motion.js（動畫）、report.js、navigation.js（導覽）、court.js（球桌）、prediction.js（落點預測）、
+// table.js（查答案表）、target.js（指定落點）、app.js（操作流程；公開網站換成 site.js），全部共用同一個全域範圍。
 
 const foldLabels = [..."ABCDE"];
 const algorithmNames = {
@@ -126,7 +126,7 @@ function renderDistribution(summary) {
   const totalCells = summary.grid.flat().length;
   const unobserved = summary.unobserved_cells;
   const observed = totalCells - unobserved.length;
-  setText(byId("observed-coverage"), `${formatNumber(observed)}／${formatNumber(totalCells)} 格`);
+  setText(byId("observed-coverage"), `${formatNumber(observed)}／${formatNumber(totalCells)}\u00A0格`);
   setText(byId("observed-minimum"), observed ? `${formatNumber(summary.min_observed_balls)} 球` : "—");
   setText(byId("unobserved-cells"), unobserved.length
     ? "未觀測格 " + unobserved.map(([x, y]) => formatLanding(x, y)).join("、") : "");
@@ -205,7 +205,7 @@ function renderEvaluation(id, caption, batches) {
 function renderHits(element, hits, balls) {
   element.hidden = !hits || balls === 0;
   setText(element, element.hidden ? "" :
-    `${percent(hits.within_one, balls)} 的球差 1 格以內，${percent(hits.same_cell, balls)} 猜中同一格`);
+    `${percent(hits.within_one, balls)} 的球差 1\u00A0格以內，${percent(hits.same_cell, balls)} 猜中同一格`);
 }
 
 function renderValidationErrors(evaluation, baseline, hits) {
@@ -215,8 +215,8 @@ function renderValidationErrors(evaluation, baseline, hits) {
     ["validation-model-error", evaluation], ["validation-baseline-error", baseline],
   ]) setComparisonBar(id, distance.toFixed(2), `${(distance / maximum) * 100}%`);
   renderHits(byId("validation-hits"), hits, balls);
-  setText(byId("validation-count"), `五折驗證 · ${formatNumber(balls)} 顆有效球` + (hits
-    ? ` · 差 1 格以內 ${formatNumber(hits.within_one)} 球 · 猜中同一格 ${formatNumber(hits.same_cell)} 球` : ""));
+  setText(byId("validation-count"), `五折驗證 · ${formatNumber(balls)}\u00A0顆有效球` + (hits
+    ? ` · 差 1\u00A0格以內 ${formatNumber(hits.within_one)}\u00A0球 · 猜中同一格 ${formatNumber(hits.same_cell)}\u00A0球` : ""));
   renderEvaluation("metrics", "迴歸模型與基準線", [["兩軸勝出模型", evaluation], ["基準線", baseline]]);
 }
 
@@ -233,7 +233,7 @@ function renderValidity(validity) {
   for (const [id, accuracy] of [["validity-model", validity.accuracy], ["validity-baseline", validity.baseline_accuracy]]) {
     setComparisonBar(id, percent(accuracy, 1), percent(accuracy, 1));
   }
-  setText(byId("validity-count"), `五折驗證 · ${formatNumber(validity.balls)} 顆球（含無效球）· 機率 50% 以上算有效`);
+  setText(byId("validity-count"), `五折驗證 · ${formatNumber(validity.balls)}\u00A0顆球（含無效球）· 機率 50%\u00A0以上算有效`);
   const optional = (value) => (value == null ? "—" : value.toFixed(4));
   renderTable("validity-metrics", "有效球機率模型與基準線", ["指標", "模型", "基準線"], [
     ["正確率（越高越好）", validity.accuracy.toFixed(4), validity.baseline_accuracy.toFixed(4)],

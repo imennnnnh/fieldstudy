@@ -36,7 +36,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FRONTEND = ROOT / "frontend"
 LOGGER = logging.getLogger(__name__)
 ACTIVE_STATUSES = {"uploading", "running"}
-SITE_TABLE_ERROR = "訓練完成，但網站的表沒有更新。請再按一次「用已保存的檔案重新訓練」。"
+SITE_TABLE_ERROR = "訓練完成，但答案表沒有更新。請再按一次「用已保存的檔案重新訓練」。"
 TRAINING_FILES_ERROR = "無法載入已保存的訓練檔案，請查看後端終端機訊息。"
 WORSE_MODEL = "新模型比上一版差，所以沒有換上"
 NO_STORE = {"Cache-Control": "no-store"}
@@ -66,7 +66,7 @@ def persist_job(state):
 
 
 def create_app(data_dir=ROOT / "data", site_data=None):
-    """建立 Starlette 應用程式並設定正式模型的載入流程；有給 site_data 時，訓練完會重算公開網站的表。"""
+    """建立 Starlette 應用程式並設定正式模型的載入流程；有給 site_data 時，訓練完會重算答案表（見 site_table.py）。"""
     @asynccontextmanager
     async def lifespan(application):
         state = application.state
@@ -264,7 +264,7 @@ async def start_training(request):
 async def train_in_background(state, run_id, sources, training_files, new_ids):
     """讀取資料、訓練模型並在成果完整時發布；比上一版差的模型不發布。"""
     loop = asyncio.get_running_loop()
-    # 訓練和算網站的表共用一條進度條，總步數從頭到尾不變。
+    # 訓練和算答案表共用一條進度條，總步數從頭到尾不變。
     table_steps = STEPS if state.site_data else 0
     training_steps = 0
 
