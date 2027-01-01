@@ -10,10 +10,10 @@
       6. 落點預測：和實測比對
       7. 落點預測：結果
       8. 落點預測：輸入和送出
-      9. 查答案表
+      9. 答案表
      10. 滑桿和圓環
      11. 指定落點
-     12. 指定落點：查表和挑選
+     12. 指定落點：挑一種球
      13. 指定落點：畫面
      14. 指定落點：捲到看得見
      15. 指定落點：選格子
@@ -962,364 +962,78 @@ predictionForm.addEventListener("submit", async (event) => {
 updateMeasuredFields();
 
 // ==================================================
-// 查答案表
+// 答案表
 // ==================================================
 
-const ANSWER_BYTES = 3;
-const AXIS_STEPS = 401;
-const NO_PROBABILITY = 101;
-
 let table = null;
-let tableFolder = "";
-const tableParts = new Map();
 
-async function fetchFile(path, options) {
-  const response = await fetch(path, options);
+async function fetchFile(address, options) {
+  const response = await fetch(address, options);
   if (!response.ok) throw new Error("HTTP " + response.status);
   return response;
 }
 
 async function openTable(address, options) {
-  const opened = await (await fetchFile(address, options)).json();
-  tableFolder = new URL(".", new URL(address, window.location.href)).href;
-  tableParts.clear();
-  table = opened;
-}
-
-async function fetchPart(name, fingerprint, size, index) {
-  const start = index * size;
-  const response = await fetchFile(tableFolder + name + "?v=" + fingerprint.slice(0, 12), {
-    headers: { Range: `bytes=${start}-${start + size - 1}` },
-    cache: "no-store",
-    signal: AbortSignal.timeout?.(20000),
-  });
-  const bytes = new Uint8Array(await response.arrayBuffer());
-
-  const part = response.status === 206 ? bytes : bytes.subarray(start, start + size);
-  if (part.length !== size) throw new Error("表的大小不符");
-  return part;
-}
-
-function loadPart(name, fingerprint, size, index) {
-  const key = name + index;
-  if (!tableParts.has(key)) {
-    const part = fetchPart(name, fingerprint, size, index);
-    part.catch(() => tableParts.delete(key));
-    tableParts.set(key, part);
-  }
-  return tableParts.get(key);
-}
-
-function readAnswer(bytes, start) {
-  const number = bytes[start] * 65536 + bytes[start + 1] * 256 + bytes[start + 2];
-
-  const x = number % AXIS_STEPS;
-  const y = Math.floor(number / AXIS_STEPS) % AXIS_STEPS;
-  const valid = Math.floor(number / AXIS_STEPS ** 2);
-  return {
-    x: (100 + x) / 100,
-    y: (100 + y) / 100,
-    valid: valid === NO_PROBABILITY ? null : valid / 100,
-    along: table.chances.x[x],
-    across: table.chances.y[y],
-  };
+  const response = await fetchFile(address, options);
+  table = await response.json();
 }
 
 // ==================================================
 // 滑桿和圓環
 // ==================================================
 
-const ballPace = { held: 0.18, released: 0.3 };
-const coastFrom = 0.3;
-const coastTime = 100;
-const coastWindow = 50;
-const dragSlop = { mouse: 2, touch: 10 };
+function createKnob(knob, area, { stopAt, scrolls = false }) {
+  let press = null;
 
-function createKnob(
-  root,
-  area,
-  {
-    measure,
-    still,
-    placeOf,
-    numberAt,
-    draw,
-    apart = (to, from) => to - from,
-    limit = (place) => place,
-    rest = limit,
-    loops = false,
-    scrolls = false,
-  },
-) {
-  const knob = root.querySelector("input");
-  const ball = root.querySelector(".knob-ball");
-  const spring = createSpring(placeOf(knob.valueAsNumber), ballPace.released, 1, still);
-  let frame = 0;
-  let last = 0;
-
-  let drag = null;
-
-  function step(now) {
-    Object.assign(spring, springAt(spring, Math.min(Math.max(now - last, 0), 64) / 1000));
-    last = Math.max(now, last);
-    const arrived = springResting(spring, spring);
-    if (arrived) Object.assign(spring, { value: spring.target, velocity: 0 });
-    draw(spring.value);
-    frame = arrived ? 0 : requestAnimationFrame(step);
-
-    if (arrived && !drag) root.classList.remove("is-rolling");
-  }
-
-  function go(place, pace, moved = 0) {
-    Object.assign(spring, {
-      value: limit(spring.value + moved),
-      target: place,
-      omega: 2 * Math.PI / pace,
-    });
-    if (!canAnimate(area)) {
-      Object.assign(spring, { value: place, velocity: 0 });
-      draw(place);
-    } else if (!frame) {
-      root.classList.add("is-rolling");
-      last = performance.now();
-      frame = requestAnimationFrame(step);
-    }
-  }
-
-  const near = (place, from) => limit(from + apart(place, from));
-
-  function setNumber(number) {
-    if (number === knob.valueAsNumber) return;
-    knob.value = number;
-    knob.dispatchEvent(new Event("input", { bubbles: true }));
-  }
-
-  knob.addEventListener("input", () => {
-    if (!drag) go(near(placeOf(knob.valueAsNumber), spring.target), ballPace.released);
-  });
-
-  function follow(event) {
-    drag.live = true;
-    const at = drag.locate(event.pageX - drag.left, event.pageY - drag.top);
-    if (at === null) {
-      Object.assign(drag, { hand: null, trail: [] });
-      return;
-    }
-    const hand = near(at - drag.grip, spring.target);
-    const place = rest(hand);
-
-    const free = place === hand;
-    go(place, ballPace.held, free && drag.hand !== null ? hand - drag.hand : 0);
-    drag.hand = free ? hand : null;
-    drag.trail.push({ time: event.timeStamp, hand });
-    while (drag.trail.length > 2 && event.timeStamp - drag.trail[1].time >= coastWindow) {
-      drag.trail.shift();
-    }
-    setNumber(numberAt(place));
-  }
-
-  function letGoSpeed(trail, time) {
-    const [first, latest] = [trail[0], trail.at(-1)];
-    if (time === undefined || trail.length < 2 || time - latest.time > coastWindow) return 0;
-    return (latest.hand - first.hand) / Math.max(latest.time - first.time, 1);
-  }
-
-  function letGo(time) {
-    if (!drag) return;
-    const speed = letGoSpeed(drag.trail, time);
-    const coast =
-      Math.sign(speed) * Math.max(Math.abs(speed) - coastFrom * drag.pixel, 0) * coastTime;
-    const { live } = drag;
-    drag = null;
-    area.classList.remove("is-held");
-    const goal = limit(spring.target + coast);
-    if (live) setNumber(numberAt(rest(goal)));
-    const place = near(placeOf(knob.valueAsNumber), goal);
-    go(place, ballPace.released);
-
-    const left = place - spring.value;
-    if (!coast || left * speed <= 0) return;
-    spring.omega = Math.min(speed * 1000 / left, 2 * Math.PI / ballPace.held);
-    spring.velocity = spring.omega * left;
+  function follow({ clientX, clientY }) {
+    const { left, top, width } = boxOf(area);
+    const before = knob.value;
+    knob.value = stopAt(clientX - left, clientY - top, width);
+    if (knob.value !== before) knob.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
   area.addEventListener("pointerdown", (event) => {
     if (!event.isPrimary || event.button !== 0) return;
-    const { left, top, width } = boxOf(area);
-    const { locate, pixel } = measure(width, ball.offsetWidth);
-    const at = locate(event.clientX - left, event.clientY - top);
-    if (at === null) return;
-    const byFinger = event.pointerType === "touch";
-    const gap = apart(at, spring.value);
-    const onBall = Math.abs(gap) < (ball.offsetWidth / 2 + (byFinger ? 8 : 0)) * pixel;
     area.setPointerCapture(event.pointerId);
-    area.classList.add("is-held");
-    drag = {
-      x: event.clientX,
-      y: event.clientY,
-      slop: byFinger ? dragSlop.touch : dragSlop.mouse,
-      byFinger,
-      left: left + window.scrollX,
-      top: top + window.scrollY,
-      locate,
-      pixel,
-      onBall,
-      grip: onBall ? gap : 0,
-      live: false,
-      hand: null,
-      trail: [],
-    };
-    if (onBall) {
-      spring.velocity = 0;
-      go(spring.value, ballPace.held);
-    } else if (!byFinger || !scrolls) {
-      follow(event);
-    }
+    const waits = scrolls && event.pointerType === "touch";
+    press = { x: event.clientX, y: event.clientY, live: !waits };
+    if (press.live) follow(event);
   });
 
   area.addEventListener("pointermove", (event) => {
-    if (!drag || !area.hasPointerCapture(event.pointerId)) return;
-    const across = Math.abs(event.clientX - drag.x);
-    const down = Math.abs(event.clientY - drag.y);
-    const scrolling = drag.byFinger && scrolls && across <= down;
-    if (drag.live || (Math.hypot(across, down) >= drag.slop && !scrolling)) follow(event);
+    if (!press || !event.isPrimary) return;
+    const across = Math.abs(event.clientX - press.x);
+    const down = Math.abs(event.clientY - press.y);
+    press.live ||= across > down;
+    if (press.live) follow(event);
   });
 
   area.addEventListener("pointerup", (event) => {
-    if (!drag) return;
-    const tapped =
-      !drag.live &&
-      !drag.onBall &&
-      Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < drag.slop;
-    if (tapped) follow(event);
-    letGo(event.timeStamp);
+    if (press && event.isPrimary) follow(event);
   });
-  area.addEventListener("lostpointercapture", () => letGo());
 
-  function stepBy(step) {
-    const count = Number(knob.max);
-    const next = knob.valueAsNumber + step;
-    setNumber(loops ? (next + count - 1) % count + 1 : Math.min(Math.max(next, 1), count));
-  }
-
-  for (const button of root.querySelectorAll(".step")) {
-    let repeating = 0;
-    let stepped = false;
-    const press = (wait) => {
-      if (button.closest("[hidden]")) return;
-      stepped = true;
-      stepBy(Number(button.value));
-      repeating = setTimeout(press, wait, 70);
-    };
-    button.addEventListener("pointerdown", (event) => {
-      if (!event.isPrimary || event.button !== 0) return;
-      button.setPointerCapture(event.pointerId);
-      stepped = false;
-
-      if (event.pointerType === "touch") {
-        repeating = setTimeout(press, 400, 70);
-      } else {
-        press(400);
-      }
-    });
-    button.addEventListener("lostpointercapture", () => clearTimeout(repeating));
-
-    button.addEventListener("click", ({ detail }) => {
-      if (!detail || !stepped) stepBy(Number(button.value));
-    });
-  }
-
-  draw(spring.value);
-}
-
-function createSlider(root) {
-  const lane = root.querySelector(".slider-lane");
-  const knob = lane.querySelector("input");
-  const ball = lane.querySelector(".knob-ball");
-
-  const arms = [ball.parentElement, lane.querySelector(".slider-rail > .slider-arm")];
-  const steps = knob.max - 1;
-  const placeOf = (number) => (number - 1) / steps;
-  const shift = (place) => (place * 100).toFixed(3) + "%";
-  createKnob(root, lane, {
-    placeOf,
-    numberAt: (place) => Math.round(place * steps) + 1,
-    limit: (place) => Math.min(Math.max(place, 0), 1),
-    measure(width, size) {
-      const pixel = 1 / (width - size);
-      return { pixel, locate: (x) => (x - size / 2) * pixel };
-    },
-    still: 0.0003,
-    draw(place) {
-      for (const arm of arms) arm.style.translate = shift(place);
-    },
-    scrolls: true,
+  area.addEventListener("lostpointercapture", () => {
+    press = null;
   });
-  return { at: (number) => shift(placeOf(number)) };
-}
 
-function createDial(root, { degrees, snap }) {
-  const rim = root.querySelector(".dial-rim");
-  const count = Number(root.querySelector("input").max);
-  const arm = root.querySelector(".knob-ball").parentElement;
-  const placeOf = (number) => (number - 1) * degrees;
-  const turn = (place) => place.toFixed(2) + "deg";
-  createKnob(root, rim, {
-    placeOf,
-    numberAt: (place) =>
-      Math.min(Math.round((place % 360 + 360) % 360 / degrees) % (360 / degrees) + 1, count),
-    apart: (to, from) => ((to - from) % 360 + 540) % 360 - 180,
-    rest(place) {
-      const straight = Math.round(place / 90) * 90;
-      return Math.abs(place - straight) < snap ? straight : place;
-    },
-    measure(width) {
-      const locate = (x, y) => {
-        const across = x - width / 2;
-        const down = y - width / 2;
-
-        return Math.hypot(across, down) < width / 8
-          ? null
-          : Math.atan2(across, -down) * 180 / Math.PI;
-      };
-      return { locate, pixel: 360 / (Math.PI * arm.offsetWidth) };
-    },
-    still: 0.05,
-    draw(place) {
-      arm.style.rotate = turn(place);
-    },
-    loops: true,
-  });
-  return { at: (number) => turn(placeOf(number)) };
+  area.addEventListener("dragstart", (event) => event.preventDefault());
 }
 
 // ==================================================
 // 指定落點
 // ==================================================
 
-const TARGET_BYTES = 5;
-
-const SPEEDS = [
-  ["慢球", 1, 20],
-  ["中速", 21, 40],
-  ["快球", 41, 99],
+const SPEEDS = ["慢球", "中速", "快球"];
+const DIRECTIONS = [
+  "上旋",
+  "左側上旋",
+  "左側旋",
+  "左側下旋",
+  "下旋",
+  "右側下旋",
+  "右側旋",
+  "右側上旋",
 ];
-
-const SPINS = [
-  ["上旋", 1, 1],
-  ["左側上旋", 2, 15],
-  ["左側旋", 16, 16],
-  ["左側下旋", 17, 30],
-  ["下旋", 31, 31],
-  ["右側下旋", 32, 45],
-  ["右側旋", 46, 46],
-  ["右側上旋", 47, 59],
-];
-
-const SPIN_DEGREES = 6;
-const DIAL_SNAP = 8;
-const SPEED_STEP = 20;
-const SPIN_STEP = 45 / SPIN_DEGREES;
 
 const targetView = byId("target-view");
 const targetPanel = byId("target-cell");
@@ -1341,118 +1055,74 @@ const stackedPanels = window.matchMedia("(width < 77rem)");
 
 let targetNotice = { message: targetStatus.textContent, error: false };
 let chosenCell = null;
-let cellTable = null;
-let drawnKind = null;
+let balls = null;
+let drawnBall = null;
 let confirmedBall = null;
-let targetRevision = 0;
+let shownBall = null;
 let shownAnswer = null;
-let shownTarget = [];
+let dialTurn = 0;
 
 // ==================================================
-// 指定落點：查表和挑選
+// 指定落點：挑一種球
 // ==================================================
 
-const ballNumber = (spin, strength) => (spin - 1) * table.sizes[3] + strength - 1;
-const kindOf = (kinds, value) => kinds.findIndex(([, , last]) => value <= last);
-const speedName = (strength) => SPEEDS[kindOf(SPEEDS, strength)][0];
-const spinName = (spin) => SPINS[kindOf(SPINS, spin)][0];
+const chosenBall = () => ({
+  speed: strengthKnob.valueAsNumber,
+  direction: spinKnob.valueAsNumber,
+});
 
-const spinGap = (one, other) =>
-  Math.min(Math.abs(one - other), 360 / SPIN_DEGREES - Math.abs(one - other));
+const isSameBall = (one, other) =>
+  one?.speed === other?.speed && one?.direction === other?.direction;
 
-function loadCell({ x, y }) {
-  const [, , spins, strengths] = table.sizes;
-  return loadPart(
-    "targets.bin",
-    table.targets_sha256,
-    TARGET_BYTES * spins * strengths,
-    (x - 1) * 5 + y - 1,
-  );
+const isConfirmed = () => isSameBall(confirmedBall, chosenBall());
+
+const sameBalls = (wanted) => balls.filter((ball) => isSameBall(ball, wanted));
+
+const findBall = (wanted) => balls.find((ball) => isSameBall(ball, wanted));
+
+const bestBalls = () => balls.filter((ball) => ball === findBall(ball));
+
+const turnGap = (to, from) => ((to - from) % 8 + 12) % 8 - 4;
+
+function nearestBall({ speed, direction }) {
+  const away = (ball) => (ball.speed - speed) ** 2 + turnGap(ball.direction, direction) ** 2;
+  const sorted = [...balls].sort((one, other) =>
+    away(one) - away(other) || other.chance - one.chance);
+  return sorted[0];
 }
 
-function readCell(part, { x, y }) {
-  const chances = new Float64Array(part.length / TARGET_BYTES);
-  const hits = new Uint8Array(chances.length);
-  for (let ball = 0; ball < chances.length; ball++) {
-    const start = TARGET_BYTES * ball;
-    const { valid, along, across } = readAnswer(part, start + 1);
-    chances[ball] = (valid ?? 1) * along[x - 1] * across[y - 1];
-    hits[ball] = part[start + TARGET_BYTES - 1];
-  }
-  const cell = { part, chances, hits, total: hits.reduce((sum, count) => sum + count, 0) };
-  return { ...cell, kinds: findKinds(cell) };
-}
-
-function findKinds({ chances, hits }) {
-  const kinds = [];
-  SPEEDS.forEach(([, slowest, fastest], speed) =>
-    SPINS.forEach(([, first, last], spin) => {
-      let total = 0;
-      let best = -1;
-      for (let turn = first; turn <= last; turn++) {
-        for (let ball = ballNumber(turn, slowest); ball <= ballNumber(turn, fastest); ball++) {
-          if (!hits[ball]) continue;
-          total += hits[ball];
-          if (best < 0 || chances[ball] > chances[best]) best = ball;
-        }
-      }
-      if (total) kinds.push({ speed, spin, hits: total, best });
-    }));
-  return kinds;
-}
-
-function drawKind(kinds) {
-  const others = kinds.filter(({ speed, spin }) =>
-    speed !== drawnKind?.speed || spin !== drawnKind.spin);
-  const pool = others.length ? others : kinds;
+function drawBall() {
+  const best = bestBalls();
+  const others = best.filter((ball) => !isSameBall(ball, drawnBall));
+  const pool = others.length ? others : best;
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
-function nearestBall({ chances, hits }, spin, strength) {
-  const strengths = table.sizes[3];
-  let nearest = -1;
-  let shortest = Infinity;
-  for (let ball = 0; ball < hits.length; ball++) {
-    if (!hits[ball]) continue;
-    const turn = spinGap(Math.floor(ball / strengths) + 1, spin);
-
-    const distance =
-      ((ball % strengths + 1 - strength) * SPIN_STEP) ** 2 + (turn * SPEED_STEP) ** 2;
-    if (distance > shortest || (distance === shortest && chances[ball] <= chances[nearest])) {
-      continue;
-    }
-    nearest = ball;
-    shortest = distance;
-  }
-  return nearest;
-}
-
 function pickBall() {
-  if (!cellTable?.total) return null;
+  if (!balls?.length) return null;
   if (ballStage.dataset.mode === "random") {
-    return { hits: drawnKind.hits, ball: drawnKind.best, nearest: false };
+    drawnBall = findBall(drawnBall) ?? drawBall();
+    return drawnBall;
   }
   if (!confirmedBall) return null;
-  const { spin, strength } = confirmedBall;
-  const chosen = ballNumber(spin, strength);
-  const hits = cellTable.hits[chosen];
-  return { hits, ball: hits ? chosen : nearestBall(cellTable, spin, strength), nearest: !hits };
+  return findBall(confirmedBall) ?? nearestBall(confirmedBall);
 }
 
-function readBall({ ball, nearest }) {
-  const [, positions, , strengths] = table.sizes;
-  const start = TARGET_BYTES * ball;
-  const aim = cellTable.part[start];
-  const { x, y, valid, along, across } = readAnswer(cellTable.part, start + 1);
+function nextBall() {
+  const same = sameBalls(shownBall);
+  return same[(same.indexOf(shownBall) + 1) % same.length];
+}
+
+function readBall(ball) {
+  const same = sameBalls(ball);
+  const along = table.chances.x[Math.round(100 * ball.x) - 100];
+  const across = table.chances.y[Math.round(100 * ball.y) - 100];
   return {
-    strength: ball % strengths + 1,
-    spin: Math.floor(ball / strengths) + 1,
-    angle: Math.floor(aim / positions) + 1,
-    position: aim % positions + 1,
-    chance: cellTable.chances[ball],
-    nearest,
-    place: { x, y },
-    chances: along.map((front) => across.map((side) => (valid ?? 1) * front * side)),
+    ...ball,
+    turn: same.indexOf(ball) + 1,
+    turns: same.length,
+    chances: along.map((front) => across.map((side) => ball.valid * front * side)),
+    nearest: ballStage.dataset.mode === "manual" && !isSameBall(ball, confirmedBall),
   };
 }
 
@@ -1462,7 +1132,6 @@ function readBall({ ball, nearest }) {
 
 const targetCourt = createCourt(byId("target-court"), (x, y) => {
   const cell = make("button", "court-cell target-cell");
-
   Object.assign(cell, { type: "button", disabled: true, tabIndex: x === 1 && y === 1 ? 0 : -1 });
   cell.setAttribute("aria-label", `前後 ${x}、左右 ${y}`);
   cell.setAttribute("aria-pressed", "false");
@@ -1475,63 +1144,74 @@ function swapText(element, text) {
   if (empty && text) reveal(element, { distance: 0 });
 }
 
-const strengthSlider = createSlider(ballStage.querySelector(".strength"));
-
-const spinDial = createDial(ballStage.querySelector(".spin"), {
-  degrees: SPIN_DEGREES,
-  snap: DIAL_SNAP,
-});
-
 function renderKnobs() {
-  const spin = spinKnob.valueAsNumber;
-  const strength = strengthKnob.valueAsNumber;
-  setText(byId("strength-number"), String(strength));
-  setText(byId("strength-name"), speedName(strength));
-  strengthKnob.setAttribute("aria-valuetext", `${strength}，${speedName(strength)}`);
-  setText(byId("spin-number"), String(spin));
-  setText(byId("spin-name"), spinName(spin));
-  spinKnob.setAttribute("aria-valuetext", `${spin}，${spinName(spin)}`);
+  const { speed, direction } = chosenBall();
+  dialTurn += turnGap(direction, dialTurn);
+  strengthKnob.parentElement.style.setProperty("--at", speed);
+  spinKnob.parentElement.style.setProperty("--at", dialTurn);
+  setText(byId("strength-name"), SPEEDS[speed]);
+  setText(byId("spin-name"), DIRECTIONS[direction]);
+  strengthKnob.setAttribute("aria-valuetext", SPEEDS[speed]);
+  spinKnob.setAttribute("aria-valuetext", DIRECTIONS[direction]);
   renderConfirm();
 }
 
-const isConfirmed = () =>
-  confirmedBall?.strength === strengthKnob.valueAsNumber &&
-  confirmedBall.spin === spinKnob.valueAsNumber;
+function confirmText() {
+  if (!isConfirmed()) return "確認球種";
+  return shownAnswer?.turns > 1 ? "換一組" : "已確認";
+}
+
+function answerNote(stale, nearest) {
+  if (!shownAnswer) return "";
+  if (stale) return "球種改了，還沒確認";
+  if (nearest) return "打不到，改給最接近的";
+  const { turn, turns } = shownAnswer;
+  return turn > 1 ? `第 ${turn} 組，共 ${turns} 組` : "由電腦挑最準的一組";
+}
 
 function renderConfirm() {
   const confirmed = isConfirmed();
-  setText(confirmButton, confirmed ? "已確認" : "確認球種");
+  setText(confirmButton, confirmText());
   confirmButton.classList.toggle("action-button--secondary", confirmed);
-  const stale = Boolean(shownAnswer) && !confirmed && ballStage.dataset.mode === "manual";
-  targetView.classList.toggle("is-stale", stale);
-  const nearest = !stale && shownAnswer?.nearest;
-  let note = "";
-  if (stale) {
-    note = "球種改了，還沒確認";
-  } else if (shownAnswer) {
-    note = nearest ? "打不到，改給最接近的" : "仰角、左右由電腦配";
-  }
-  setText(byId("answer-note"), note);
 
-  byId("nearest-strength").hidden =
-    !nearest || Math.abs(shownAnswer.strength - confirmedBall.strength) < 2;
-  byId("nearest-spin").hidden = !nearest || spinGap(shownAnswer.spin, confirmedBall.spin) < 2;
+  const stale = Boolean(shownAnswer) && !confirmed && ballStage.dataset.mode === "manual";
+  const nearest = !stale && shownAnswer?.nearest;
+  setText(byId("answer-note"), answerNote(stale, nearest));
+  targetView.classList.toggle("is-stale", stale);
+
+  byId("nearest-strength").hidden = !nearest || shownAnswer.speed === confirmedBall.speed;
+  byId("nearest-spin").hidden = !nearest || shownAnswer.direction === confirmedBall.direction;
 }
 
-function renderFilter(pick) {
+function renderDrawnBall() {
+  byId("drawn-ball").classList.toggle("is-drawn", Boolean(shownAnswer));
+  swapText(byId("drawn-speed"), shownAnswer ? SPEEDS[shownAnswer.speed] : "隨機");
+  swapText(byId("drawn-spin"), shownAnswer ? DIRECTIONS[shownAnswer.direction] : "隨機");
+  redrawButton.disabled = !shownAnswer;
+}
+
+function renderFilter() {
+  const nearest = shownAnswer?.nearest;
   const all = table?.sizes.reduce((product, size) => product * size);
   const left = [
     all && `約 ${Math.round(all / 10000)} 萬`,
-    cellTable?.total,
-    pick?.hits,
-    pick && 1,
+    balls && bestBalls().reduce((sum, { count }) => sum + count, 0),
+    nearest ? 0 : shownAnswer?.count,
+    shownAnswer?.turns,
   ];
   left.forEach((count, index) => {
     const reached = count != null;
     filterSteps[index].classList.toggle("is-reached", reached);
     swapText(filterSteps[index].lastElementChild, reached ? formatNumber(count) : "");
   });
-  setText(byId("filter-result"), pick?.nearest ? "最接近的" : "最準的");
+  setText(byId("filter-result"), nearest ? "最接近的" : "明顯不同的");
+}
+
+function missingPart() {
+  if (targetNotice) return targetNotice.message;
+  if (!chosenCell) return "先選一格";
+  if (!balls.length) return "這一格目前打不到";
+  return "調好後按「確認球種」";
 }
 
 function renderGiven() {
@@ -1541,50 +1221,24 @@ function renderGiven() {
     showStatus("target-status", missingPart(), Boolean(targetNotice?.error));
     return;
   }
-  const { strength, spin, chance, nearest } = shownAnswer;
-  targetAnswer.classList.toggle("is-nearest", nearest);
+
+  const { speed, direction, chance, nearest } = shownAnswer;
   const texts = { ...shownAnswer, chance: "約 " + wholePercent(chance) };
+  const changed = {
+    strength: nearest && speed !== confirmedBall.speed,
+    spin: nearest && direction !== confirmedBall.direction,
+  };
+  targetAnswer.classList.toggle("is-nearest", nearest);
   for (const element of givenTexts) {
     const name = element.dataset.given;
     swapText(element, String(texts[name]));
-    element.classList.toggle(
-      "is-changed",
-      nearest && name in confirmedBall && confirmedBall[name] !== shownAnswer[name],
-    );
+    element.classList.toggle("is-changed", Boolean(changed[name]));
   }
-  byId("nearest-strength").style.translate = strengthSlider.at(strength);
-  byId("nearest-spin").style.rotate = spinDial.at(spin);
+  byId("nearest-strength").style.setProperty("--at", speed);
+  byId("nearest-spin").style.setProperty("--at", direction);
 }
 
-function missingPart() {
-  if (targetNotice) return targetNotice.message;
-  if (!chosenCell) return "先選一格";
-  if (cellTable?.total === 0) return "這一格目前打不到";
-  return "調好後按「確認球種」";
-}
-
-function renderDrawnBall() {
-  byId("drawn-ball").classList.toggle("is-drawn", Boolean(shownAnswer));
-  swapText(byId("drawn-speed"), shownAnswer ? speedName(shownAnswer.strength) : "隨機");
-  swapText(byId("drawn-spin"), shownAnswer ? spinName(shownAnswer.spin) : "隨機");
-  redrawButton.disabled = !shownAnswer;
-}
-
-function renderTarget(aim) {
-  const { mode } = ballStage.dataset;
-  targetView.classList.remove("is-waiting");
-  if (mode === "random" && cellTable?.total) {
-    drawnKind =
-      cellTable.kinds.find(({ speed, spin }) =>
-        speed === drawnKind?.speed && spin === drawnKind.spin) ??
-      drawKind(cellTable.kinds);
-  }
-  const pick = pickBall();
-  shownAnswer = pick && readBall(pick);
-  renderFilter(pick);
-  renderGiven();
-  renderConfirm();
-  if (mode === "random") renderDrawnBall();
+function renderCellNote() {
   let note = "";
   if (shownAnswer) {
     note = "數字是落在那一格的機會";
@@ -1592,23 +1246,30 @@ function renderTarget(aim) {
     note = "點想打的那一格";
   }
   setText(byId("cell-note"), note);
-  const now = [cellTable, shownAnswer?.strength, shownAnswer?.spin];
-  const changed = now.some((part, index) => part !== shownTarget[index]);
-  shownTarget = now;
-  if (changed) {
-    const look =
-      chosenCell &&
-      {
-        target: chosenCell,
-        chances: shownAnswer?.chances,
-        place: shownAnswer?.place ?? (cellTable && chosenCell),
-      };
-    if (look?.place) {
-      targetCourt.show(look, aim?.(window.scrollY));
-    } else {
-      targetCourt.set(look);
-    }
+}
+
+function renderTargetCourt(aim) {
+  const look = chosenCell && { target: chosenCell, chances: shownAnswer?.chances };
+  if (balls) {
+    targetCourt.show({ ...look, place: shownAnswer ?? chosenCell }, aim?.(window.scrollY));
+  } else {
+    targetCourt.set(look);
   }
+}
+
+function renderTarget(aim, next) {
+  const oldBalls = balls;
+  const oldBall = shownBall;
+  balls = chosenCell && !targetNotice ? table.targets[chosenCell.x - 1][chosenCell.y - 1] : null;
+  shownBall = next ?? pickBall();
+  shownAnswer = shownBall && readBall(shownBall);
+
+  renderConfirm();
+  if (ballStage.dataset.mode === "random") renderDrawnBall();
+  renderFilter();
+  renderGiven();
+  renderCellNote();
+  if (balls !== oldBalls || shownBall !== oldBall) renderTargetCourt(aim);
   if (aim) glide(targetAnswer, aim);
 }
 
@@ -1662,54 +1323,18 @@ function aimConfirmed(seen) {
 
 const cellOf = (button) => targetCourt.cells.find(({ cell }) => cell === button);
 
-async function chooseCell({ x, y }, aim) {
-  const revision = ++targetRevision;
-  const isLatest = () => revision === targetRevision;
-  const again = chosenCell?.x === x && chosenCell.y === y;
-  chosenCell = { x, y };
-  cellTable = null;
-  targetNotice = null;
-  if (!again) {
-    if (!isConfirmed()) confirmedBall = null;
-    for (const item of targetCourt.cells) {
-      item.cell.setAttribute("aria-pressed", String(item.x === x && item.y === y));
-    }
-
-    targetCourt.set({ target: chosenCell });
-  }
-
-  const waiting = setTimeout(() => {
-    targetView.classList.add("is-waiting");
-    if (!shownAnswer) showStatus("target-status", "載入中…");
-  }, 150);
-  try {
-    const part = await loadCell(chosenCell);
-    if (!isLatest()) return;
-    cellTable = readCell(part, chosenCell);
-  } catch (error) {
-    console.error(error);
-    if (!isLatest()) return;
-    targetNotice = { message: "載入失敗，請確認網路後再點一次", error: true };
-  } finally {
-    clearTimeout(waiting);
-  }
-  renderTarget(aim);
-}
-
 targetBoard.addEventListener("click", ({ target }) => {
   const chosen = cellOf(target);
-  if (!chosen) return;
+  if (!chosen || chosen === chosenCell) return;
 
-  const same = chosen.x === chosenCell?.x && chosen.y === chosenCell.y;
-  if (!same || !cellTable) chooseCell(chosen, aimCell);
+  chosenCell = chosen;
+  if (!isConfirmed()) confirmedBall = null;
+  for (const { cell } of targetCourt.cells) {
+    cell.setAttribute("aria-pressed", String(cell === target));
+  }
+  targetCourt.set({ target: chosenCell });
+  renderTarget(aimCell);
 });
-
-for (const type of ["pointerover", "focusin"]) {
-  targetBoard.addEventListener(type, ({ target }) => {
-    const near = cellOf(target);
-    if (near && !target.disabled) loadCell(near).catch(() => {});
-  });
-}
 
 const arrowSteps = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
 
@@ -1731,6 +1356,21 @@ targetBoard.addEventListener("focusin", ({ target }) => {
 // 指定落點：選球種
 // ==================================================
 
+createKnob(strengthKnob, ballStage.querySelector(".slider-lane"), {
+  stopAt: (x, y, width) => Math.round(x / width * 2),
+  scrolls: true,
+});
+
+createKnob(spinKnob, ballStage.querySelector(".dial-rim"), {
+  stopAt(x, y, width) {
+    const degrees = Math.atan2(x - width / 2, width / 2 - y) * 180 / Math.PI;
+    return (Math.round(degrees / 45) + 8) % 8;
+  },
+});
+
+for (const knob of [strengthKnob, spinKnob]) knob.addEventListener("input", renderKnobs);
+renderKnobs();
+
 foldAims.set(ballMode, (details, seen, opening) =>
   opening && stackedPanels.matches
     ? aimBetween(ballStage, ballMode, seen)
@@ -1748,18 +1388,15 @@ ballMode.addEventListener("change", ({ target }) => {
 });
 
 redrawButton.addEventListener("click", () => {
-  if (!cellTable?.total) return;
-  drawnKind = drawKind(cellTable.kinds);
+  drawnBall = drawBall();
   renderTarget(stackedPanels.matches ? undefined : aimNext);
 });
 
 confirmButton.addEventListener("click", () => {
-  confirmedBall = { strength: strengthKnob.valueAsNumber, spin: spinKnob.valueAsNumber };
-  renderTarget(aimConfirmed);
+  const next = isConfirmed() && shownBall ? nextBall() : null;
+  confirmedBall = chosenBall();
+  renderTarget(aimConfirmed, next);
 });
-
-for (const knob of [strengthKnob, spinKnob]) knob.addEventListener("input", renderKnobs);
-renderKnobs();
 
 // ==================================================
 // 指定落點：開始使用
@@ -1769,18 +1406,12 @@ function enableTargets() {
   targetNotice = null;
   confirmButton.disabled = false;
   for (const { cell } of targetCourt.cells) cell.disabled = false;
-  if (chosenCell) {
-    chooseCell(chosenCell);
-  } else {
-    renderTarget();
-  }
+  renderTarget();
 }
 
 function disableTargets(message, error = false) {
-  if (targetNotice?.message === message && !cellTable) return;
-  targetRevision++;
+  if (targetNotice?.message === message) return;
   targetNotice = { message, error };
-  cellTable = null;
   confirmButton.disabled = true;
   for (const { cell } of targetCourt.cells) cell.disabled = true;
   renderTarget();

@@ -6,20 +6,19 @@
   第 2 區  從頭到尾做一次  ← 從這裡開始看
   第 3 區  算出每一組參數的答案
   第 4 區  把答案變小，檔案才不會太大
-  第 5 區  「指定落點」用的表
+  第 5 區  「指定落點」用的答案
 
 為什麼要先算好
   公開網站放在 GitHub，那裡只能放檔案、不能跑模型，所以先把答案全部算好。
-  「指定落點」要從全部的參數裡挑出一組，也是查這張表。
+  「指定落點」要從全部的參數裡挑出最準的幾組，也是先挑好存起來。
   表裡只有模型的答案和成績，沒有原始的 Excel，也沒有模型。
 
 什麼時候會算
   訓練完會自動重算。也可以自己在終端機執行：python -m backend.site_table
 
-會存成三個檔案（在 site/data 資料夾）
+會存成兩個檔案（在 site/data 資料夾）
   predictions.bin   每一組參數的答案，一共約 147 萬組
-  targets.bin       「指定落點」用的表
-  predictions.json  成績報表，和網頁查表時要用的資料
+  predictions.json  成績報表、「指定落點」的答案，和網頁查表時要用的資料
 """
 
 import json                                        # 讀寫 JSON（用文字記資料的格式）
@@ -31,7 +30,7 @@ import numpy as np                                 # 一次算很多數字的工
 from .evaluation import VALIDITY_BANDS, axis_probabilities, hit_rates
 from .excel_loader import PARAMETERS
 from .models import predict_axis, valid_probability
-from .site_page import ANSWER_BYTES, AXIS_STEPS, NO_PROBABILITY, ROOT, SITE_DATA
+from .site_page import AXIS_STEPS, NO_PROBABILITY, ROOT, SITE_DATA
 from .storage import load_latest, replace_file
 
 
@@ -54,6 +53,21 @@ WORKERS = 2
 # 「指定落點」：命中機會至少六成，才算打得中
 HIT_CHANCE = 0.6
 
+# 「指定落點」的球速分三段：慢球、中速、快球，各是強度幾號到幾號
+SPEEDS = ((1, 20), (21, 40), (41, 99))
+
+# 「指定落點」的旋球分八個方向，每個方向 45 度；旋球每加一號，旋鈕轉 6 度
+DIRECTIONS = 8
+DIRECTION_DEGREES = 45
+SPIN_DEGREES = 6
+
+# 「換一組」：同一種球最多準備 5 組參數
+MOST_ANSWERS = 5
+
+# 「換一組」：仰角差 3 以上，或強度差 5 以上，才算不同的一組
+ANGLE_GAP = 3
+STRENGTH_GAP = 5
+
 
 # ==================================================
 #  第 2 區  從頭到尾做一次
@@ -66,33 +80,32 @@ def build_site_table(published, directory, progress):
         published  正在使用的模型
         directory  答案表要存在哪個資料夾
         progress   回報進度用的函式，每次告訴它做完幾步
-    輸出：沒有，直接存成三個檔案
+    輸出：沒有，直接存成兩個檔案
     """
     # 第 1 步：算出每一組參數的答案，這一步最花時間
     table = compute_table(published.models, progress)
     packed = encode(table)
 
-    # 第 2 步：做「指定落點」用的表
+    # 第 2 步：找出「指定落點」的答案
     chances = cell_chances(published.spreads)
-    targets = encode_targets(table, packed, chances)
+    targets = find_targets(table, chances)
 
     # 第 3 步：整理網頁查表時要用的資料
     report = published.report
     info = {
         "run_id": report["run_id"],
-        "table_sha256": sha256(packed).hexdigest(),     # 兩張表的指紋，用來確認
-        "targets_sha256": sha256(targets).hexdigest(),  # 三個檔案是同一次算出來的
+        "table_sha256": sha256(packed).hexdigest(),  # 指紋，用來確認兩個檔案是同一次算的
         "sizes": SIZES,
         "chances": chances,
+        "targets": targets,
         "accuracy": hit_rates(report["validation_hits"], report["evaluation"]),
         "report": report,
     }
     text = json.dumps(info, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
-    # 第 4 步：存成三個檔案
+    # 第 4 步：存成兩個檔案
     directory.mkdir(parents=True, exist_ok=True)
     replace_file(directory / "predictions.bin", packed)
-    replace_file(directory / "targets.bin", targets)
     replace_file(directory / "predictions.json", text.encode())
 
 
@@ -259,46 +272,130 @@ def encode(table):
 
 
 # ==================================================
-#  第 5 區  「指定落點」用的表
+#  第 5 區  「指定落點」用的答案
+#
+#  由大到小，一層一層往下挑：
+#  全部的格子 find_targets → 其中一格 best_balls → 其中一種球 pick_different
 # ==================================================
 
-def encode_targets(table, packed, chances):
+def find_targets(table, chances):
     """
-    做什麼：想打哪一格的時候，先算好每一種球的仰角和左右要調多少（一種球就是一種旋球加強度）
+    做什麼：25 格各列一份清單，寫好打得中的每一種球，要用哪幾組參數
     輸入：
         table    compute_table 算好的表
-        packed   encode 變小以後的答案
         chances  每一種座標落在五格的機率
-    輸出：要存進 targets.bin 的內容。25 格各一段，網頁只要下載選到的那一格，約 29 KB
-
-    每一種球佔五個位元組：
-        第 1 個      命中機會最高的是哪一種瞄法（一種瞄法就是一種仰角加左右，共 252 種）
-        第 2～4 個   用那種瞄法的答案，和 predictions.bin 裡的一樣
-        第 5 個      有幾種瞄法打得中
+    輸出：targets[前後][左右] 就是那一格的清單
     """
-    # 第 1 步：排成「每種瞄法一列、每種球一欄」
-    aims = ANGLES * POSITIONS
-    balls = np.arange(SPINS * STRENGTHS)
-    x, y, valid = table.reshape(3, aims, -1)
-    answers = np.frombuffer(packed, np.uint8).reshape(aims, -1, ANSWER_BYTES)
+    # 第 1 步：換回原本的單位，落點是 1.00～5.00，有效球機率是 0～1
+    x, y, valid = table
+    valid = np.where(valid == NO_PROBABILITY, 100, valid)  # 沒有有效球的模型，就當作一定有效
+    answers = np.stack((x, y, valid)) / 100
+    valid_hits = answers[2]
 
-    # 第 2 步：有效球機率換回 0～1；沒有這個模型的時候，當作一定有效
-    valid = np.where(valid == NO_PROBABILITY, 100, valid) / 100
+    # 第 2 步：列出表裡每一欄是哪一組參數（從 0 算起，所以要加 1），再分成 24 種球
+    settings = np.indices(SIZES).reshape(4, -1) + 1
+    kinds = split_kinds(settings)
 
-    # 第 3 步：25 格一格一格算
+    # 第 3 步：25 格一格一格找
     x_chances = np.array(chances["x"])
     y_chances = np.array(chances["y"])
-    cells = []
+    targets = []
     for target_x in range(5):
+        row = []
         for target_y in range(5):
-            # 命中機會 = 是有效球的機率 × 前後剛好的機率 × 左右剛好的機率
-            hits = valid * x_chances[x - 100, target_x] * y_chances[y - 100, target_y]
+            # 命中機會 = 有效球的機率 × 前後剛好的機率 × 左右剛好的機率
+            x_hits = x_chances[x - 100, target_x]
+            y_hits = y_chances[y - 100, target_y]
+            hits = valid_hits * x_hits * y_hits
+            row.append(best_balls(kinds, hits, settings, answers))
+        targets.append(row)
+    return targets
 
-            best = hits.argmax(axis=0)                   # 每種球用哪種瞄法最好
-            possible = (hits >= HIT_CHANCE).sum(axis=0)  # 每種球有幾種瞄法打得中
-            cells.append(np.column_stack((best, answers[best, balls], possible)))
 
-    return np.concatenate(cells).astype(np.uint8).tobytes()
+def split_kinds(settings):
+    """
+    做什麼：把全部的參數分成 24 種球（3 段球速 × 8 個旋球方向）
+    輸入：表裡每一欄的四個參數
+    輸出：24 種球的清單，每一種是（球速, 旋球方向, 在表裡的哪幾欄）
+
+    旋球方向從上旋開始，照旋鈕轉一圈：
+    0 上旋、1 左側上旋、2 左側旋、3 左側下旋、4 下旋、5 右側下旋、6 右側旋、7 右側上旋
+    """
+    # 第 1 步：看每一欄的旋球最靠近哪個方向
+    _angle, _position, spin, strength = settings
+    degrees = (spin - 1) * SPIN_DEGREES
+    directions = np.round(degrees / DIRECTION_DEGREES) % DIRECTIONS
+
+    # 第 2 步：一種一種球找出是哪幾欄
+    kinds = []
+    for speed, (slowest, fastest) in enumerate(SPEEDS):
+        same_speed = (strength >= slowest) & (strength <= fastest)
+        for direction in range(DIRECTIONS):
+            columns = np.flatnonzero(same_speed & (directions == direction))
+            kinds.append((speed, direction, columns))
+    return kinds
+
+
+def best_balls(kinds, hits, settings, answers):
+    """
+    做什麼：一格裡打得中的每一種球，各挑出最準的幾組參數
+    輸入：
+        kinds     split_kinds 分好的 24 種球
+        hits      表裡每一欄打中這一格的機會
+        settings  表裡每一欄的四個參數
+        answers   表裡每一欄的落點和有效球機率
+    輸出：一份清單，每一筆是一組參數；同一種球排在一起，最準的排最前面
+    """
+    balls = []
+    for speed, direction, columns in kinds:
+        # 第 1 步：這種球只留下打得中這一格的參數
+        good = columns[hits[columns] >= HIT_CHANCE]
+
+        # 第 2 步：從裡面挑出最準的幾組，一組一組記下來
+        for column in pick_different(good, hits, settings):
+            angle, position, spin, strength = settings[:, column].tolist()
+            x, y, valid = answers[:, column].tolist()
+            balls.append({
+                "speed": speed,
+                "direction": direction,
+                "angle": angle,
+                "position": position,
+                "spin": spin,
+                "strength": strength,
+                "x": x,
+                "y": y,
+                "valid": valid,
+                "chance": round(float(hits[column]), 6),  # 命中機會
+                "count": len(good),                       # 這種球有幾組參數打得中
+            })
+    return balls
+
+
+def pick_different(columns, hits, settings):
+    """
+    做什麼：從打得中的參數裡，挑出最準的幾組給「換一組」用，差不多的只留一組
+    輸入：
+        columns   打得中的參數，在表裡的哪幾欄
+        hits      表裡每一欄打中這一格的機會
+        settings  表裡每一欄的四個參數
+    輸出：挑出來的是哪幾欄，最準的排最前面
+    """
+    angle, _position, _spin, strength = settings
+    picked = []
+
+    # 還有剩下的、也還沒挑滿，就一直重複第 1～2 步
+    while len(columns) > 0 and len(picked) < MOST_ANSWERS:
+        # 第 1 步：從剩下的裡面，挑最準的一組
+        best = columns[hits[columns].argmax()]
+        picked.append(best)
+
+        # 第 2 步：和它差不多的都拿掉，剩下明顯不同的
+        angle_gap = abs(angle[columns] - angle[best])
+        strength_gap = abs(strength[columns] - strength[best])
+        different = (angle_gap >= ANGLE_GAP) | (strength_gap >= STRENGTH_GAP)
+        columns = columns[different]
+
+    return picked
 
 
 # 直接執行這個檔案的時候，才會做 main

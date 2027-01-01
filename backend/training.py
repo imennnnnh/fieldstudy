@@ -230,7 +230,13 @@ class Steps:
         self.completed = 0
 
     def start(self, phase, message):
-        """做什麼：要開始下一步了，先回報前面完成幾步"""
+        """
+        做什麼：要開始下一步了，先回報前面完成幾步
+        輸入：
+            phase    現在是哪一個階段
+            message  要顯示在網頁上的文字
+        輸出：沒有，直接回報進度
+        """
         self.progress(phase, message, completed=self.completed, total=self.total)
         self.completed += 1
 
