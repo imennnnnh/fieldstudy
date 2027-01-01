@@ -1,45 +1,31 @@
 # 桌球發球機系統
 
-輸入發球機的四個參數，預測球會落在桌上哪一格；也可以先選格子和球種，由系統找出參數。
+輸入四個參數，預測球會落在哪一格；也可以先選格子和球種，由系統找出參數。
 
-- 不用安裝，直接試用：<https://imennnnnh.github.io/fieldstudy/>
+- 試用：<https://imennnnnh.github.io/fieldstudy/>
 - 模型怎麼做的：[技術說明](docs/技術說明.md)
 
 ## 啟動
 
-1. 在專案資料夾開啟 PowerShell，執行：
+在專案資料夾開啟 PowerShell，執行：
 
-   ```powershell
-   .\.venv\Scripts\python.exe -m uvicorn backend.app:app --host 127.0.0.1 --port 8000 --workers 1
-   ```
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn backend.app:app --host 127.0.0.1 --port 8000 --workers 1
+```
 
-2. 用瀏覽器開啟 <http://127.0.0.1:8000>。
-3. PowerShell 視窗要一直開著，用完按 `Ctrl+C` 結束。
+再用瀏覽器開啟 <http://127.0.0.1:8000>，用完按 `Ctrl+C` 結束。
 
-### 第一次在新電腦使用
+## 換新電腦
 
-先安裝 Python 3.14，再依序執行：
+安裝 Python 3.14，把原本電腦的 `data` 資料夾複製過來，再執行：
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-模型不會放上 GitHub，要另外複製 `data` 資料夾，或用 `docs` 裡的實測 Excel 重新訓練。
-
-## Excel 怎麼填
-
-| 測試編號 | 仰角角度 | 左右位置 | 旋球角度 | 出球強度 | 發球1_落點 | … | 發球5_落點 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 20 | 5 | 1 | 45 | (2,3) | … | 未過網 |
-
-- **參數**：仰角 1～28、左右 1～9、旋球 1～59、強度 1～99，都填整數。
-- **有效球**：填 `(前後,左右)`，例如 `(1,5)` 是最靠近球網、最右邊那一格，看[落點位置圖](docs/落點位置圖.jpg)的下半部。
-- **無效球**：填 `未過網`、`飛出台面`、`碰桌後彈出` 或 `球碰網後沒有進入有效區`。
-- **沒有測**：留空白。落點填錯也會當成沒有測，系統不會提醒，上傳前請先檢查。
-
 ## 補新資料
 
-在「模型訓練」頁上傳 Excel，約 10 分鐘完成。改正過的檔案用**相同檔名**上傳，就會取代舊的。
+在 `docs` 的 Excel 填落點，編號看[落點位置圖](docs/落點位置圖.jpg)的下半部，再到「模型訓練」頁上傳。
 
-要更新公開網站，訓練完再 push 到 GitHub，合併到 `main`。
+公開網站要合併到 `main` 才會更新。
