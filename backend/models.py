@@ -124,12 +124,20 @@ class FlightFeatures(TransformerMixin, BaseEstimator):
         self.physics = physics
 
     def fit(self, features, _target=None):
-        """做什麼：訓練。這裡沒有東西要學，記下參數有幾個就好"""
+        """
+        做什麼：訓練。這裡沒有東西要學，記下參數有幾個就好
+        輸入：很多組參數；_target 是正確答案，這裡用不到
+        輸出：自己
+        """
         self.n_features_in_ = np.shape(features)[1]
         return self
 
     def transform(self, features):
-        """做什麼：把很多組參數換算成特徵，前面 10 欄加上後面 8 欄球路模擬的結果"""
+        """
+        做什麼：把參數換算成特徵，前面 10 欄加上後面 8 欄球路模擬的結果
+        輸入：很多組參數
+        輸出：每組參數 18 個特徵
+        """
         return np.column_stack((engineer(features), simulate(self.physics, features)))
 
 
@@ -228,12 +236,20 @@ class SimulatedLanding(RegressorMixin, BaseEstimator):
         self.column = column
 
     def fit(self, inputs, _target=None):
-        """做什麼：訓練。這裡沒有東西要學，記下特徵有幾個就好"""
+        """
+        做什麼：訓練。這裡沒有東西要學，記下特徵有幾個就好
+        輸入：很多組參數的特徵；_target 是正確答案，這裡用不到
+        輸出：自己
+        """
         self.n_features_in_ = np.shape(inputs)[1]
         return self
 
     def predict(self, inputs):
-        """做什麼：拿出模擬的落點。飛出桌外的先拉回桌面，和別的模型平均時才不會差太多"""
+        """
+        做什麼：拿出模擬的落點。飛出桌外的先拉回桌面，和別的模型平均時才不會差太多
+        輸入：很多組參數的特徵
+        輸出：每組參數一個座標
+        """
         return within_table(np.asarray(inputs, dtype=float)[:, self.column])
 
 
@@ -466,12 +482,20 @@ class GroupedGaussianProcess(RegressorMixin, BaseEstimator):
         self.random_state = random_state
 
     def pick_points(self, inputs):
-        """做什麼：拿出要用的那幾欄特徵，再各自除以 scales"""
+        """
+        做什麼：拿出要用的那幾欄特徵，再各自除以 scales
+        輸入：很多組參數的特徵
+        輸出：每組參數一列，每一欄的大小差不多，才能一起比遠近
+        """
         chosen = np.asarray(inputs, dtype=float)[:, list(self.columns)]
         return chosen / np.asarray(self.scales, dtype=float)
 
     def pick_settings(self, inputs):
-        """做什麼：拿出前面幾欄，用來分辨是不是同一組參數"""
+        """
+        做什麼：拿出前面幾欄，用來分辨是不是同一組參數
+        輸入：很多組參數的特徵
+        輸出：每組參數一列，兩列完全一樣就是同一組
+        """
         return np.round(np.asarray(inputs, dtype=float)[:, :self.setting_columns], 6)
 
     def fit(self, inputs, target):
@@ -550,4 +574,5 @@ class GroupedGaussianProcess(RegressorMixin, BaseEstimator):
 
 # 高斯過程原本是另一個檔案 gaussian_process.py，之前存好的模型還會去那裡找它
 # 這一行是告訴 Python：要找那個檔案時，來這裡就對了
+# 所以這一行不要刪，這個檔案裡的 class 也不要改名，不然存好的模型會打不開
 sys.modules["backend.gaussian_process"] = sys.modules[__name__]

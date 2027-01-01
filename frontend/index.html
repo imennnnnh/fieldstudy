@@ -6,10 +6,10 @@
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#151515">
   <title>桌球發球機系統</title>
-  <link rel="stylesheet" href="/static/styles.css?v=193">
+  <link rel="stylesheet" href="/static/styles.css?v=196">
   <script src="/static/common.js?v=13" defer></script>
-  <script src="/static/pages.js?v=1" defer></script>
-  <script src="/static/app.js?v=81" defer></script>
+  <script src="/static/pages.js?v=7" defer></script>
+  <script src="/static/app.js?v=83" defer></script>
 </head>
 <body>
   <div id="page-start" aria-hidden="true"></div>
@@ -496,16 +496,12 @@
             <fieldset class="ball-pane" id="manual-ball" aria-label="自己調整">
               <div class="result-box sheet knobs">
                 <div class="strength">
-                  <button class="step" type="button" value="-1" tabindex="-1" aria-label="強度減 1"></button>
-                  <div class="knob-value">
-                    <p>
-                      <label for="ball-strength">強度</label> <span id="strength-number"></span>
-                      <strong id="strength-name"></strong>
-                    </p>
-                  </div>
-                  <button class="step" type="button" value="1" tabindex="-1" aria-label="強度加 1"></button>
+                  <p class="knob-value">
+                    <label for="ball-strength">球速</label>
+                    <strong id="strength-name"></strong>
+                  </p>
                   <label class="slider-lane">
-                    <input id="ball-strength" type="range" min="1" max="99" value="40" autocomplete="off">
+                    <input id="ball-strength" type="range" min="0" max="2" value="1" autocomplete="off">
                     <span class="slider-rail" aria-hidden="true">
                       <span class="slider-arm"></span>
                     </span>
@@ -518,9 +514,8 @@
                   </label>
                 </div>
                 <div class="spin">
-                  <button class="step" type="button" value="-1" tabindex="-1" aria-label="旋球減 1"></button>
                   <div class="dial">
-                    <input id="ball-spin" type="range" min="1" max="59" value="1" autocomplete="off">
+                    <input id="ball-spin" type="range" min="0" max="7" value="0" autocomplete="off">
                     <label class="dial-rim" for="ball-spin"></label>
                     <span class="dial-face" aria-hidden="true">
                       <span>上</span>
@@ -528,12 +523,10 @@
                       <span>下</span>
                       <span>右</span>
                     </span>
-                    <div class="knob-value">
-                      <p>
-                        <label for="ball-spin">旋球</label> <span id="spin-number"></span>
-                        <strong id="spin-name"></strong>
-                      </p>
-                    </div>
+                    <p class="knob-value">
+                      <label for="ball-spin">旋球</label>
+                      <strong id="spin-name"></strong>
+                    </p>
                     <span class="dial-arm" id="nearest-spin" aria-hidden="true" hidden>
                       <span class="nearest-mark"></span>
                     </span>
@@ -541,7 +534,6 @@
                       <span class="knob-ball"></span>
                     </span>
                   </div>
-                  <button class="step" type="button" value="1" tabindex="-1" aria-label="旋球加 1"></button>
                 </div>
               </div>
               <button class="action-button" id="confirm-ball" type="button" disabled>確認球種</button>
@@ -583,7 +575,7 @@
             <li><span>全部組合</span><strong></strong></li>
             <li><span>打得中這格</span><strong></strong></li>
             <li><span>也符合球種</span><strong></strong></li>
-            <li><span id="filter-result">最準的</span><strong></strong></li>
+            <li><span id="filter-result">明顯不同的</span><strong></strong></li>
           </ol>
         </section>
       </section>

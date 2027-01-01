@@ -30,7 +30,7 @@ SITE_DATA = ROOT / "site" / "data"
 
 # 公開網站只會有這些檔案，其他的一律不放上去
 STATIC_FILES = ("styles.css", "common.js", "pages.js", "site.js")
-DATA_FILES = ("predictions.json", "predictions.bin", "targets.bin")
+DATA_FILES = ("predictions.json", "predictions.bin")
 
 # 答案表 predictions.bin 的格式（site_table.py 照這個格式存，網頁照這個格式讀）
 ANSWER_BYTES = 3      # 一組參數的答案佔三個位元組，位元組是檔案大小的單位
@@ -39,10 +39,6 @@ NO_PROBABILITY = 101  # 有效球機率存成 0～100（%），沒有這個模�
 
 # 三個答案會合成一個數字，合理的答案一定比這個數字小
 ANSWER_LIMIT = AXIS_STEPS * AXIS_STEPS * (NO_PROBABILITY + 1)
-
-# 「指定落點」的表 targets.bin 的格式：25 格各一段，每一種球佔五個位元組
-TARGET_CELLS = 25
-TARGET_BYTES = 5
 
 # 系統的網頁裡，這兩個標記中間的段落（上傳和訓練）不給訪客看
 SYSTEM_START = "<!-- 只在系統 -->"
@@ -178,53 +174,76 @@ def check_table(directory):
     輸入：檔案放在哪個資料夾
     輸出：沒有
     """
-    # 第 1 步：指紋要對，三個檔案才是同一次算出來的
+    # 第 1 步：指紋要對，兩個檔案才是同一次算出來的
     info = json.loads((directory / "predictions.json").read_text(encoding="utf-8"))
-    tables = {
-        "predictions.bin": info["table_sha256"],
-        "targets.bin": info["targets_sha256"],
-    }
-    for name, expected in tables.items():
-        if fingerprint(directory / name) != expected:
-            raise ValueError(f"{name} 和 predictions.json 不是同一次算出來的，請重新計算答案表。")
+    if fingerprint(directory / "predictions.bin") != info["table_sha256"]:
+        raise ValueError("答案表的兩個檔案不是同一次算出來的，請重新計算答案表。")
 
     # 第 2 步：大小要剛剛好，不能少一段，也不能多出東西
     answers = (directory / "predictions.bin").read_bytes()
-    targets = (directory / "targets.bin").read_bytes()
     angles, positions, spins, strengths = info["sizes"]
-    aims = angles * positions  # 有幾種瞄法（仰角加左右）
-    balls = spins * strengths  # 有幾種球（旋球加強度）
-    if (
-        len(answers) != ANSWER_BYTES * aims * balls
-        or len(targets) != TARGET_BYTES * balls * TARGET_CELLS
-    ):
+    settings = angles * positions * spins * strengths  # 一共有幾組參數
+    if len(answers) != ANSWER_BYTES * settings:
         raise ValueError("答案表的大小不對，請重新計算答案表。")
 
-    # 第 3 步：找出每一種數字最大的那個；[0::5] 是從第 0 個開始，每隔五個拿一個
-    answer = biggest_answer(answers[0::3], answers[1::3], answers[2::3])
-    target_answer = biggest_answer(targets[1::5], targets[2::5], targets[3::5])
-    best_aim = max(targets[0::5])  # 最好的是第幾種瞄法，從第 0 種算起
-    hit_aims = max(targets[4::5])  # 有幾種瞄法打得中
-
-    # 第 4 步：連最大的都合理，才可以放上網站
-    if (
-        answer >= ANSWER_LIMIT
-        or target_answer >= ANSWER_LIMIT
-        or best_aim >= aims
-        or hit_aims > aims
-    ):
+    # 第 3 步：找出最大的答案，連最大的都合理才可以
+    # [0::3] 是從第 0 個開始，每隔三個拿一個；像比較 321 和 312，先比最前面的，一樣才比下一個
+    high, middle, low = max(zip(answers[0::3], answers[1::3], answers[2::3]))
+    if high * 65536 + middle * 256 + low >= ANSWER_LIMIT:
         raise ValueError("答案表裡有不可能的數字，請重新計算答案表。")
 
+    # 第 4 步：列出「指定落點」的每個數字最小、最大可以是多少，照著檢查
+    limits = {
+        "speed": (0, 2),              # 3 段球速
+        "direction": (0, 7),          # 8 個旋球方向
+        "angle": (1, angles),         # 四個參數
+        "position": (1, positions),
+        "spin": (1, spins),
+        "strength": (1, strengths),
+        "x": (1, 5),                  # 落點
+        "y": (1, 5),
+        "valid": (0, 1),              # 有效球機率
+        "chance": (0, 1),             # 命中機會
+        "count": (1, settings),       # 有幾組參數打得中
+    }
+    check_targets(info["targets"], limits)
 
-def biggest_answer(high, middle, low):
+
+def check_targets(targets, limits):
     """
-    做什麼：找出表裡最大的答案
-    輸入：每個答案的三個位元組，high 在最前面，middle 在中間，low 在最後面
-    輸出：最大的那個數字
+    做什麼：確認「指定落點」的答案沒有少，也沒有不可能的數字
+    輸入：
+        targets  25 格的答案，每一格是一份清單，每一筆是一組參數
+        limits   每個數字最小和最大可以是多少
+    輸出：沒有
     """
-    # 像比較 321 和 312：先比最前面的，一樣才比下一個
-    high, middle, low = max(zip(high, middle, low))
-    return high * 65536 + middle * 256 + low
+    # 第 1 步：一定要剛好是 5 × 5 格
+    if [len(row) for row in targets] != [5, 5, 5, 5, 5]:
+        raise ValueError("「指定落點」的格子數量不對，請重新計算答案表。")
+
+    # 第 2 步：每一格的每一組參數都要檢查
+    for row in targets:
+        for balls in row:
+            for ball in balls:
+                check_ball(ball, limits)
+
+
+def check_ball(ball, limits):
+    """
+    做什麼：確認一組參數的資料沒有多、沒有少，數字也都合理
+    輸入：
+        ball    一組參數的資料
+        limits  每個數字最小和最大可以是多少
+    輸出：沒有
+    """
+    # 第 1 步：該有的都要有，也不能多出別的
+    if ball.keys() != limits.keys():
+        raise ValueError("「指定落點」的資料多了或少了，請重新計算答案表。")
+
+    # 第 2 步：每個數字都要在範圍裡
+    for name, (smallest, biggest) in limits.items():
+        if not smallest <= ball[name] <= biggest:
+            raise ValueError("「指定落點」有不可能的數字，請重新計算答案表。")
 
 
 def fingerprint(path):

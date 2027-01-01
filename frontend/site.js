@@ -1,11 +1,71 @@
+/*
+   只有公開網站用：查答案表來預測
+
+   目錄
+      1. 讀答案表
+      2. 預測落點
+      3. 打開網站
+*/
+
 "use strict";
 
-const PARAMETER_NAMES = ["angle", "position", "spin", "strength"];
+// ==================================================
+// 讀答案表
+// ==================================================
+
+const ANSWER_BYTES = 3;
+const AXIS_STEPS = 401;
+const NO_PROBABILITY = 101;
+
+const reportAddress = byId("site-data").href;
+const sections = new Map();
+
+async function fetchSection(section) {
+  const [, , spins, strengths] = table.sizes;
+  const size = ANSWER_BYTES * spins * strengths;
+  const start = section * size;
+  const version = table.table_sha256.slice(0, 12);
+  const response = await fetchFile(new URL("predictions.bin?v=" + version, reportAddress), {
+    headers: { Range: `bytes=${start}-${start + size - 1}` },
+    cache: "no-store",
+    signal: AbortSignal.timeout?.(20000),
+  });
+  const bytes = new Uint8Array(await response.arrayBuffer());
+
+  const part = response.status === 206 ? bytes : bytes.subarray(start, start + size);
+  if (part.length !== size) throw new Error("表的大小不符");
+  return part;
+}
 
 function loadSection(section) {
-  const [, , spins, strengths] = table.sizes;
-  return loadPart("predictions.bin", table.table_sha256, ANSWER_BYTES * spins * strengths, section);
+  if (!sections.has(section)) {
+    const loading = fetchSection(section);
+    loading.catch(() => sections.delete(section));
+    sections.set(section, loading);
+  }
+  return sections.get(section);
 }
+
+function readAnswer(bytes, start) {
+  const number = bytes[start] * 65536 + bytes[start + 1] * 256 + bytes[start + 2];
+
+  const x = number % AXIS_STEPS;
+  const y = Math.floor(number / AXIS_STEPS) % AXIS_STEPS;
+  const valid = Math.floor(number / AXIS_STEPS ** 2);
+  return {
+    x: (100 + x) / 100,
+    y: (100 + y) / 100,
+    valid: valid === NO_PROBABILITY ? null : valid / 100,
+    along: table.chances.x[x],
+    across: table.chances.y[y],
+  };
+}
+
+// ==================================================
+// 預測落點
+// ==================================================
+
+const PARAMETER_NAMES = ["angle", "position", "spin", "strength"];
 
 function combination(parameters, first, last) {
   let index = 0;
@@ -49,9 +109,13 @@ function prepareAnswers() {
 
 predictionForm.addEventListener("input", prepareAnswers);
 
+// ==================================================
+// 打開網站
+// ==================================================
+
 (async () => {
   try {
-    await openTable(byId("site-data").href);
+    await openTable(reportAddress);
     showModelState("ready", "已就緒");
     enablePrediction();
     enableTargets();

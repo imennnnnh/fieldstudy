@@ -1797,83 +1797,26 @@ progress {
 }
 
 .strength {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
   padding: 0.75rem var(--frame-inset) 0.5rem;
 }
 
-.strength > .slider-lane {
-  grid-column: 1 / -1;
-}
-
 .knob-value {
+  contain: size layout;
+  block-size: calc(1.5 * var(--text-sm) + 1.4 * var(--text-number));
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
-  font-variant-numeric: tabular-nums;
   line-height: 1.5;
   text-align: center;
-}
-
-.knob-value span {
-  color: var(--text);
-  font-size: var(--text-md);
 }
 
 .knob-value strong {
   display: block;
 }
 
-.knob-value > p {
-  contain: size layout;
-  block-size: calc(1.5 * var(--text-md) + 1.4 * var(--text-number));
-}
-
 :is(.knob-value, .hit-line) strong {
   color: var(--text);
   font-size: var(--text-number);
   line-height: 1.4;
-}
-
-.step {
-  position: relative;
-  inline-size: 2.75rem;
-  padding: 0;
-  border-radius: 50%;
-  touch-action: manipulation;
-  transition: background-color var(--motion-color);
-}
-
-.step::before,
-.step[value="1"]::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  inline-size: 0.875rem;
-  block-size: 2px;
-  border-radius: 1px;
-  background: currentcolor;
-}
-
-.step[value="1"]::after {
-  rotate: 90deg;
-}
-
-@media (hover: hover) {
-  .step:hover {
-    background-color: var(--raised-hover);
-  }
-}
-
-.step:active {
-  --inner-rim-tint: var(--accent);
-  background-color: var(--selection);
-  transition-duration: 0s;
-}
-
-.is-rolling :is(.slider-arm, .dial-arm) {
-  will-change: translate, rotate;
 }
 
 .knob-ball {
@@ -1918,7 +1861,9 @@ progress {
 .slider-arm {
   position: absolute;
   inset: 0 var(--ball) 0 0;
+  translate: calc(var(--at) * 50%);
   pointer-events: none;
+  transition: translate var(--motion-spatial);
 }
 
 .slider-arm > .knob-ball {
@@ -1936,24 +1881,16 @@ progress {
 
 .spin {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: end;
-  min-block-size: calc(42.2rem - 112.8vw);
+  place-items: center;
   padding: 1.25rem var(--frame-inset);
   border-block-start: 1px solid var(--line);
-}
-
-.spin > .step {
-  z-index: 1;
 }
 
 .dial {
   --size: 12rem;
   position: relative;
-  place-self: center;
   inline-size: var(--size);
   aspect-ratio: 1;
-  margin-inline: -2rem;
   border-radius: 50%;
 }
 
@@ -1962,7 +1899,6 @@ progress {
   inset: 0;
   margin: auto;
   inline-size: 6rem;
-  block-size: fit-content;
 }
 
 .dial-rim {
@@ -2013,7 +1949,9 @@ progress {
 .dial-arm {
   position: absolute;
   inset: 0;
+  rotate: calc(var(--at) * 45deg);
   pointer-events: none;
+  transition: rotate var(--motion-spatial);
 }
 
 .dial-arm > .knob-ball {
@@ -2021,7 +1959,7 @@ progress {
   margin-inline: auto;
 }
 
-:is(.slider-lane, .dial-rim).is-held {
+:is(.slider-lane, .dial-rim):active {
   cursor: grabbing;
 }
 
@@ -2120,7 +2058,6 @@ progress {
   font-weight: var(--weight-semibold);
 }
 
-.is-waiting :is(.given, .hit-chance, .drawn-ball > div, .filter-steps strong),
 .is-stale :is(.given, .hit-chance, .filter-steps > li:nth-child(n + 3)) {
   opacity: 0.4;
 }
@@ -3008,7 +2945,6 @@ thead th {
   #landing-grid tbody td,
   .court-net,
   .court-cell,
-  .step,
   .table-wrap,
   .report-details > summary,
   .field > input,
@@ -3333,10 +3269,6 @@ thead th {
   }
 
   @media (width < 85rem) {
-    .spin {
-      min-block-size: 17.25rem;
-    }
-
     .dial {
       --size: 12rem;
     }
@@ -3591,7 +3523,8 @@ thead th {
   .ball-pane > *,
   .hit-chance .axis-chart-bar,
   .sheet > *,
-  .step,
+  .slider-arm,
+  .dial-arm,
   .filter-steps > *,
   #target-result {
     transition: none !important;
